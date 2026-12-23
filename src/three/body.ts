@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { BARE, dressed, TONES, type Head } from './head';
+import { BARE, dressed, TONES, type Head } from './head'; import { FULL } from '../face/frame';
 
 export type Sex = 'male' | 'female';
 export interface BodyData {
-  geometry: THREE.BufferGeometry; zones: string[]; height: number;
+  geometry: THREE.BufferGeometry; zones: string[]; height: number; skin?: THREE.Texture;
   /** centre and outward normal of each zone, left side of the body (x > 0) */
   anchors: Record<string, { p: THREE.Vector3; n: THREE.Vector3 }>;
 }
@@ -81,7 +81,7 @@ export class Body {
   private u = {
     uZ: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.2, 0.2, 0.2, 0)) },
     uSculpt: { value: 1 }, uAnat: { value: 0 }, uHeat: { value: 1 }, uSel: { value: new THREE.Vector2(-1, -1) }, uDim: { value: 0 },
-    uBase: { value: new THREE.Color('#b3b5b9') }, uClothC: { value: new THREE.Color('#141416') }, uCloth: { value: 1 }, uStone: { value: 0 },
+    uBase: { value: new THREE.Color('#b3b5b9') }, uClothC: { value: new THREE.Color('#141416') }, uCloth: { value: 1 }, uStone: { value: 0 }, uFace: { value: 0 }, uPrint: { value: null as THREE.Texture | null },
   };
   private cur = new Float32Array(18).fill(0); private goal = new Float32Array(18).fill(0);
   private goals = { sculpt: 1, anat: 0, dim: 0, heat: 1 };
@@ -90,7 +90,7 @@ export class Body {
   private gusset = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0a0a0b', side: THREE.DoubleSide }));
 
   async load(sex: Sex, head: Head = BARE) {
-    const n = ++this.turn, { data: d, pieces } = await dressed(sex, head); if (n !== this.turn) return this; this.data = d; this.head = head;
+    const n = ++this.turn, { data: d, pieces } = await dressed(sex, head); if (n !== this.turn) return this; this.data = d; this.head = head; this.u.uFace.value = d.skin ? 1 : 0; this.u.uPrint.value = d.skin ?? null;
     if (!this.mesh) {
       this.mesh = new THREE.Mesh(d.geometry, this.material()); this.mesh.castShadow = this.mesh.receiveShadow = true;
       this.mesh.customDepthMaterial = this.depth(); this.group.add(this.mesh, this.gusset);
@@ -152,12 +152,12 @@ export class Body {
 
   private vertex(s: { vertexShader: string; uniforms: Record<string, unknown> }) {
     Object.assign(s.uniforms, this.u);
-    s.vertexShader = `attribute vec4 aA,aB,aC;attribute vec2 aF;uniform vec4 uZ[18];uniform float uSculpt;uniform vec2 uSel;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;\n` + s.vertexShader
+    s.vertexShader = `attribute vec4 aA,aB,aC;attribute vec2 aF;attribute vec3 aU;varying vec3 vU;uniform vec4 uZ[18];uniform float uSculpt;uniform vec2 uSel;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;\n` + s.vertexShader
       .replace('#include <beginnormal_vertex>', `int zi=int(aA.x+.5);vec4 zz=uZ[zi];float sw=zz.w*uSculpt;vec3 objectNormal=normalize(normal-aB.yzw*${GR.toFixed(1)}*sw);
         #ifdef USE_TANGENT
         vec3 objectTangent=vec3(tangent.xyz);
         #endif
-        vA=vec4(aA.x,aA.yzw/255.);vC=aC;vF=aF*${FB};vHeat=zz.rgb;vZone=aA.x;vSel=max(1.-step(.5,abs(aA.x-uSel.x)),1.-step(.5,abs(aA.x-uSel.y)));`)
+        vA=vec4(aA.x,aA.yzw/255.);vC=aC;vF=aF*${FB};vU=aU;vHeat=zz.rgb;vZone=aA.x;vSel=max(1.-step(.5,abs(aA.x-uSel.x)),1.-step(.5,abs(aA.x-uSel.y)));`)
       .replace('#include <begin_vertex>', `vec3 transformed=position+normal*aB.x*${SW}*uZ[int(aA.x+.5)].w*uSculpt;`);
   }
   private depth() { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.onBeforeCompile = s => { this.vertex(s); }; return m; }
@@ -165,7 +165,7 @@ export class Body {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.58, metalness: 0, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8892a6') });
     m.onBeforeCompile = s => {
       this.vertex(s);
-      s.fragmentShader = `uniform float uAnat,uHeat,uDim,uCloth,uStone;uniform vec3 uBase,uClothC;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;
+      s.fragmentShader = `uniform float uAnat,uHeat,uDim,uCloth,uStone,uFace;uniform sampler2D uPrint;varying vec3 vU;uniform vec3 uBase,uClothC;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;
       float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
       float fibre(vec2 p){float w=max(length(dFdx(p)),length(dFdy(p)));float a=vn(p*260.),b=vn(p*620.+7.),c=vn(p*95.+3.);return .5+(c-.5)*.55*smoothstep(1.,.3,w*95.)+(a-.5)*.75*smoothstep(1.,.3,w*260.)+(b-.5)*.45*smoothstep(1.,.3,w*620.);}
@@ -181,6 +181,7 @@ export class Body {
         vec3 col=mix(ath,ana,uAnat);
         vec3 fab=mix(uClothC,uClothC*.5+vHeat*.40,uHeat*isZ*smoothstep(.0,.12,belly)*.9);fab=mix(fab,uBase*.93,uStone);fab*=.94+.12*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)*.25))*(1.-uStone);
         col=mix(col,fab,cl);
+        if(uFace>.5&&vU.z>.001)col*=mix(1.,pow(clamp(texture2D(uPrint,vU.xy).r*${FULL.toFixed(1)},.2,1.06),2.2),vU.z);
         float sw_=max(fwidth(vSel),.02);float sel=smoothstep(.5-sw_,.5+sw_,vSel);col=mix(col,mix(vec3(dot(col,vec3(.3,.6,.1))),col,.45)*.20,(1.-sel*smoothstep(0.,.05,edge)*smoothstep(.0,.07,belly))*uDim);float ew=max(fwidth(edge),.004);float line=sel*uDim*smoothstep(.04,.12,belly)*smoothstep(.02,.02+ew*2.,edge)*(1.-smoothstep(.09,.09+ew*2.,edge));col=mix(col,vec3(1.),line);
         diffuseColor.rgb=col;`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness;roughnessFactor=mix(roughnessFactor,.44,uAnat*smoothstep(.1,.6,belly));roughnessFactor=mix(roughnessFactor,.9,cl*(1.-uStone));`)

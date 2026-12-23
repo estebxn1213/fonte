@@ -1,7 +1,7 @@
 import { addWeeks, clay, counts, DAY, exercises, GOALS, JUMP, MAX_GOAL, SCALE, scaleOf, lastTrained, levels, monday, months, periodOf, ranked, series, top, totalSets, type Counts, type Goals, type Month, type Period, type PeriodKey, type Reference, type Series } from '../data/aggregate';
 import { demo } from '../data/demo'; import { findings, weekly, type Finding } from '../data/findings'; import { AuthError, disconnect, loadHevy } from '../data/hevy'; import { gain, late, nextSession, pace, plan, recent, type Pick } from '../data/next'; import { GROUPS, isGroup, type Dataset, type Group, type SetEntry } from '../data/types';
 import { ago, day, getLang, month, muscle, nf, nSes, nSets, setLang, t, type Key, type Lang } from '../i18n';
-import { heat, type Look, type Sex } from '../three/body'; import { BARE, FIRST, GLASSES, HAIR, TONES, type Glasses, type Hair, type Head, type Tone } from '../three/head'; import { Viewer, type Slot } from '../three/viewer';
+import { heat, type Look, type Sex } from '../three/body'; import { BARE, GLASSES, HAIR, TONES, type Glasses, type Hair, type Head, type Tone } from '../three/head'; import { isPrint } from '../face/frame'; import { Viewer, type Slot } from '../three/viewer';
 import { curve, foundPanel, list, workBox } from './found'; import { monthLevels, monthName, monthSlots, monthsPanel, monthTags } from './months'; import { lastCard, weekLevels, weekOf, weekPanel, type Week } from './week';
 import { privacy } from './privacy'; import { MAX_H, MIN_H } from './statue'; import { Story } from './story';
 import type { Solid } from '../statue/sdf';
@@ -16,7 +16,7 @@ const ICON = { play: '<svg width="18" height="20" viewBox="0 0 18 20" aria-hidde
 const KEY = 'fonte.prefs', LINK = 'fonte.linked', SEEN = 'fonte.seen';
 /** where a silent update from Hevy disturbs nothing */
 const CALM = new Set<Route>(['home', 'body', 'muscle', 'found', 'week', 'compare']), STALE = 15 * 60000;
-interface Prefs { lang: Lang; sex: Sex; chose: boolean; head: Head; styled: boolean; look: 'athlete' | 'anatomy'; ref: Reference['mode']; goals: Goals; mins: number }
+interface Prefs { lang: Lang; sex: Sex; chose: boolean; head: Head; cut: boolean; look: 'athlete' | 'anatomy'; ref: Reference['mode']; goals: Goals; mins: number }
 const TIMES = [20, 30, 45, 60], MIN_T = 10, MAX_T = 180;
 
 export class App {
@@ -27,10 +27,11 @@ export class App {
     this.p = this.prefs(s); this.ownTime = !TIMES.includes(this.p.mins); this.timeTxt = String(this.p.mins); setLang(this.p.lang);
   }
   private prefs(s: Partial<Prefs>): Prefs {
-    return { lang: s.lang === 'fr' || s.lang === 'en' ? s.lang : navigator.language.startsWith('fr') ? 'fr' : 'en', sex: s.sex === 'female' ? 'female' : 'male', chose: s.chose === true, styled: s.styled === true, head: this.headOf(s.head, s.sex === 'female' ? 'female' : 'male'), look: s.look === 'anatomy' ? 'anatomy' : 'athlete', ref: s.ref === 'target' ? 'target' : 'top', goals: Object.fromEntries(GROUPS.map(g => { const n = s.goals?.[g]; return [g, typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_GOAL ? n : GOALS[g]]; })) as Goals, mins: Number.isInteger(s.mins) && s.mins! >= MIN_T && s.mins! <= MAX_T ? s.mins! : 45 };
+    return { lang: s.lang === 'fr' || s.lang === 'en' ? s.lang : navigator.language.startsWith('fr') ? 'fr' : 'en', sex: s.sex === 'female' ? 'female' : 'male', chose: s.chose === true, cut: s.cut === true, head: this.headOf(s.head, s.cut === true), look: s.look === 'anatomy' ? 'anatomy' : 'athlete', ref: s.ref === 'target' ? 'target' : 'top', goals: Object.fromEntries(GROUPS.map(g => { const n = s.goals?.[g]; return [g, typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_GOAL ? n : GOALS[g]]; })) as Goals, mins: Number.isInteger(s.mins) && s.mins! >= MIN_T && s.mins! <= MAX_T ? s.mins! : 45 };
   }
-  private headOf(h: Partial<Head> | undefined, sex: Sex): Head {
-    return { hair: HAIR.includes(h?.hair as Hair) ? h!.hair! : FIRST[sex], tone: h?.tone && h.tone in TONES ? h.tone : BARE.tone, beard: h?.beard === true, glasses: GLASSES.includes(h?.glasses as Glasses) ? h!.glasses! : BARE.glasses, face: Array.isArray(h?.face) && h.face.length === 1404 && h.face.every(Number.isFinite) ? h.face : null };
+  /** `cut`: a hairstyle was picked in Statue. Until then every body starts without hair. */
+  private headOf(h: Partial<Head> | undefined, cut: boolean): Head {
+    return { hair: cut && HAIR.includes(h?.hair as Hair) ? h!.hair! : BARE.hair, tone: h?.tone && h.tone in TONES ? h.tone : BARE.tone, beard: h?.beard === true, glasses: GLASSES.includes(h?.glasses as Glasses) ? h!.glasses! : BARE.glasses, face: Array.isArray(h?.face) && h.face.length === 1404 && h.face.every(Number.isFinite) ? h.face : null, skin: isPrint(h?.skin) ? h!.skin! : null };
   }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch { /* storage blocked */ } }
   get mobile() { return innerWidth < 900; } get ref(): Reference { return this.p.ref === 'top' ? { mode: 'top' } : { mode: 'target', goals: this.p.goals }; } get n() { return this.S.weeks.length; }
@@ -77,13 +78,13 @@ export class App {
     e.innerHTML = `<i data-a="askx"></i><div><h2 id="askT">${t('connect')}</h2><dl>${(['askR', 'askW', 'askG', 'askC'] as const).map(k => `<dt>${t(k)}</dt><dd>${t(`${k}1`)}</dd>`).join('')}</dl><p class="note">${t('askN')} <a class="link" style="min-height:0" href="#/privacy" data-a="askx">${t('privacy')}</a></p><div class="go"><a class="btn pri" href="/api/oauth/start">${t('askGo')}</a><button class="btn" data-a="askx">${t('askNo')}</button></div></div>`;
     document.body.append(e); ui.inert = true; $<HTMLElement>('#ask .pri')!.focus({ preventScroll: true });
   }
-  async setSex(x: Sex) { const p = this.p, s = this.st; p.sex = x; p.chose = true; if (!p.styled) p.head = { ...p.head, hair: FIRST[x] }; this.save(); this.who(); if (s.solid) { s.solid = null; this.unmount(); } this.render(); try { await this.v?.load(p.sex, p.head); this.scene(); } catch { this.toast(t('noModel')); } }
+  async setSex(x: Sex) { const p = this.p, s = this.st; p.sex = x; p.chose = true; this.save(); this.who(); if (s.solid) { s.solid = null; this.unmount(); } this.render(); try { await this.v?.load(p.sex, p.head); this.scene(); } catch { this.toast(t('noModel')); } }
   /** hair, colour, beard, glasses or face: saved, then shown on both bodies */
   async setHead(x: Partial<Head>) { const p = this.p, was = p.head, s = this.st; p.head = { ...was, ...x }; if (s.solid) { s.solid = null; this.unmount(); } try { await this.v?.load(p.sex, p.head); this.save(); this.scene(); return true; } catch (e) { console.error(e); p.head = was; this.toast(t('hdErr')); if (this.route === 'head') this.render(); return false; } }
   private reading = false; private faceMsg: Key | null = null; private faced: Hair | null = null; private front = false;
   async readFace(f: File) {
     this.reading = true; this.faceMsg = null; this.render(); let m: Key;
-    try { const { detect, picture, shape } = await import('../face/photo'), c = await picture(f), face = shape(await detect(c)); c.width = c.height = 0; this.front = true; m = await this.setHead({ face }) ? 'hdDone' : 'f_model'; } catch (e) { const w = (e as { why?: string }).why; if (!w) console.error(e); m = `f_${w ?? 'model'}` as Key; }
+    try { const { likeness, picture } = await import('../face/photo'), c = await picture(f), { face, skin } = await likeness(c); c.width = c.height = 0; this.front = true; m = await this.setHead({ face, skin }) ? 'hdDone' : 'f_model'; } catch (e) { const w = (e as { why?: string }).why; if (!w) console.error(e); m = `f_${w ?? 'model'}` as Key; }
     this.reading = false; this.faceMsg = m; if (this.route === 'head') { this.render(); $<HTMLElement>('[data-face]')?.scrollIntoView({ block: 'nearest' }); }
   }
   toast(s: string, retry?: () => void, ms = 6000) { $('#toast')?.remove(); const e = document.createElement('div'); e.id = 'toast'; e.setAttribute('role', 'status'); e.textContent = s; if (retry) { const b = document.createElement('button'); b.textContent = t('retry'); b.style.cssText = 'margin-left:12px;text-decoration:underline;min-height:32px'; b.onclick = () => { e.remove(); retry(); }; e.append(b); } document.body.append(e); setTimeout(() => e.remove(), retry ? 15000 : ms); }
@@ -126,7 +127,7 @@ export class App {
   /* ---------- screens ---------- */
   render() {
     document.body.classList.toggle('months', this.route === 'compare' && this.grid); document.body.classList.toggle('early', this.route === 'week' && !this.wkOn); const r = this.route, scroll = $('#panel')?.scrollTop ?? 0, key = `${r}${this.g ?? ''}${r === 'found' ? this.fi : r === 'compare' ? this.pair : ''}`, same = $('#ui').dataset.k === key; $('#ui').dataset.k = key; $('#poster').innerHTML = this.posterText(); this.posterFit(); void document.fonts.ready.then(() => this.posterFit()); $('#calls').innerHTML = ''; $('#lines').innerHTML = ''; this.calls.clear(); this.callSet = '';
-    const link = (h: Route, k: Key) => `<a href="#/${h}"${r === h || (h === 'body' && (r === 'muscle' || r === 'head' || r === 'found' || r === 'week')) ? ' aria-current="page"' : ''}>${t(k)}</a>`;
+    const link = (h: Route, k: Key) => `<a href="#/${h}"${r === h || (h === 'body' && (r === 'muscle' || r === 'found' || r === 'week')) || (h === 'statue' && r === 'head') ? ' aria-current="page"' : ''}>${t(k)}</a>`;
     const other = this.p.lang === 'fr' ? 'en' : 'fr';
     const head = r === 'story' && this.v ? '' : `<header><a class="logo" href="#/" aria-label="Fonte">Fonte</a>${r === 'home' && this.mobile ? '' : `<nav aria-label="Fonte">${link('body', 'body')}${link('story', 'story')}${link('statue', 'statue')}${link('next', 'next')}${link('compare', 'compare')}</nav>`}<span class="sp"></span>${this.ds.demo && r !== 'home' ? `<span class="tag">${t(this.mobile ? 'demoShort' : 'demoTag')}</span>` : ''}${r === 'privacy' ? '' : `<button class="tb" data-a="whoask" aria-haspopup="dialog" aria-label="${t('whoB', { m: t(this.p.sex) })}"><span class="chip">${t(this.p.sex)}</span></button>`}<button class="tb" data-a="lang" data-v="${other}" lang="${other}" aria-label="${other === 'fr' ? 'Français' : 'English'}">${other.toUpperCase()}</button></header>`;
     let main = '';
@@ -155,7 +156,7 @@ export class App {
     ${ses && L.length ? `<div class="sec"><div class="behind"><b>${t('behind', { m: L.map(x => muscle(x.g)).join(', ') })}</b><p class="note">${t('behindX')}</p><a class="link" href="#/next">${t('behindGo')}</a></div></div>` : ''}
     <div class="sec"><h2 class="sr">${t('muscles')}</h2><ul class="mus">${ranked(c).map(g => `<li><button data-a="mus" data-v="${g}"><span class="nm">${muscle(g)}</span><span class="bar"><i></i></span><span class="v"></span></button></li>`).join('')}</ul></div>
     <div class="sec"><h3>${t('ref')}</h3>${this.seg('ref', this.p.ref, [['top', t('refTop')], ['target', t('refTarget')]], t('ref'))}<p class="note" style="margin-top:12px">${this.p.ref === 'top' ? t('refTopX') : t('refTargetX', { n: SCALE })}</p>${this.p.ref === 'target' ? this.goalsBox() : ''}</div>
-    <div class="sec"><h3>${t('look')}</h3><div style="display:grid;gap:8px">${this.sexSeg()}${this.seg('look', this.p.look, [['athlete', t('athlete')], ['anatomy', t('anatomy')]], t('style'))}</div>${this.headLink()}</div>
+    <div class="sec"><h3>${t('look')}</h3><div style="display:grid;gap:8px">${this.sexSeg()}${this.seg('look', this.p.look, [['athlete', t('athlete')], ['anatomy', t('anatomy')]], t('style'))}</div></div>
     <div class="sec"><h3>${t('count')}</h3><p class="note">${t('countX')}${this.ds.warmups ? ` ${t('left', { n: nf(this.ds.warmups) })}` : ''}${this.ds.unmatched ? ` ${t('unmatched', { n: nf(this.ds.unmatched) })}` : ''}</p></div>`;
   }
   goalStep(g: Group) { const v = this.p.goals[g]; return `<span class="step"><button data-a="goal" data-g="${g}" data-v="-1" aria-label="${muscle(g)} −1"${v ? '' : ' disabled'}>−</button><b aria-live="polite"${v ? '' : ` aria-label="${t('gNo')}"`}>${v || '–'}</b><button data-a="goal" data-g="${g}" data-v="1" aria-label="${muscle(g)} +1"${v < MAX_GOAL ? '' : ' disabled'}>+</button></span>`; }
@@ -176,7 +177,7 @@ export class App {
   headLink() { return `<a class="btn w" style="margin-top:8px" href="#/head">${t('hdGo')}</a>`; }
   headPanel() {
     const h = this.p.head, s = this.p.sex, b = this.reading, tile = (x: Hair) => `<button data-a="hair" data-v="${x}" aria-pressed="${x === h.hair}"><img src="/hair/${s}-${x}.webp" alt="" width="96" height="96" loading="lazy"><span>${t(`h_${x}`)}</span></button>`;
-    return `<div class="sec hd"><a class="link" href="#/body">${t('body')}</a><h2>${t('hdT')}</h2><p class="note" style="margin-top:10px">${t('hdX')}</p></div>
+    return `<div class="sec hd"><a class="link" href="#/statue">${t('statue')}</a><h2>${t('hdT')}</h2><p class="note" style="margin-top:10px">${t('hdX')}</p></div>
     <div class="sec"><span class="lbl">${t('hdHair')}</span><div class="tiles" role="group" aria-label="${t('hdHair')}">${HAIR.map(tile).join('')}</div><span class="lbl" style="margin-top:16px">${t('hdTone')}</span><div class="tones" role="group" aria-label="${t('hdTone')}">${(Object.keys(TONES) as Tone[]).map(x => `<button data-a="tone" data-v="${x}" aria-pressed="${x === h.tone}"><i style="background:${TONES[x]}"></i>${t(`c_${x}`)}</button>`).join('')}</div></div>
     <div class="sec" style="display:grid;gap:16px"><div><span class="lbl">${t('model')}</span>${this.sexSeg()}</div><div><span class="lbl">${t('hdSpecs')}</span>${this.seg('specs', h.glasses, [['none', t('without')], ['square', t('g_square')], ['round', t('g_round')]], t('hdSpecs'))}${h.glasses === 'none' ? '' : `<p class="note" style="margin-top:8px">${t('hdPrint')}</p>`}</div><div><span class="lbl">${t('hdBeard')}</span>${this.seg('beard', h.beard ? '1' : '0', [['0', t('without')], ['1', t('with')]], t('hdBeard'))}</div></div>
     <div class="sec" data-face><h3>${t('hdFace')}</h3><p style="font-size:14px;color:#C9CCD0">${t('hdFaceX')}</p><label class="btn w" style="margin-top:14px"${b ? ' aria-disabled="true"' : ''}><input class="sr" type="file" accept="image/*" data-a="photo"${b ? ' disabled' : ''}>${t(b ? 'hdBusy' : h.face ? 'hdAgain' : 'hdPick')}</label><p role="status" style="margin-top:${this.faceMsg ? 10 : 0}px">${this.faceMsg ? t(this.faceMsg) : ''}</p>${h.face ? `<button class="link" data-a="faceoff">${t('hdOff')}</button>` : ''}<p class="note" style="margin-top:8px">${t('hdPriv')}</p></div>
@@ -190,7 +191,7 @@ export class App {
     <div><span class="lbl">${t('height')}</span>${this.seg('sth', s.custom ? 'x' : String(s.h), [['100', '100 mm'], ['150', '150 mm'], ['200', '200 mm'], ['x', t('other')]], t('height'))}${s.custom ? `<label style="display:block;margin-top:12px"><span class="lbl">${t('hCustom', { a: MIN_H, b: MAX_H })}</span><input class="inp" data-a="sthx" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="hn" value="${esc(s.hx)}"${d}></label><p class="note" id="hn" aria-live="polite" style="margin-top:6px">${this.hNote()}</p>` : ''}</div><div><span class="lbl">${t('finish')}</span>${this.seg('stfin', s.fin, [['stone', t('stone')], ['bronze', t('bronze')]], t('finish'))}</div>
     ${s.busy ? `<div role="status"><p style="margin-bottom:8px">${t('casting')}</p><div class="prg"><i data-cast style="width:${s.f * 100}%"></i></div></div>` : q ? (ok ? `<button class="btn pri w" data-a="stdl">${t('dl')}</button>` : `<p role="alert">${t('ckBad')}</p><button class="btn w" data-a="cast">${t('again')}</button>`) : `<button class="btn pri w" data-a="cast"${this.hOk() ? '' : ' disabled'}>${t('cast')}</button>`}${s.err ? `<p role="alert">${t('stErr')}</p>` : ''}</div>
     ${q ? `<div class="sec"><ul class="chk"><li><span class="muted">${t('ck1')}</span><b>${ok ? (this.p.lang === 'fr' ? 'oui' : 'yes') : (this.p.lang === 'fr' ? 'non' : 'no')}</b></li><li><span class="muted">${t('ck2')}</span><b>${q.size.map(x => nf(x, 0)).join(' × ')} mm</b></li><li><span class="muted">${t('ck3')}</span><b>${nf(q.thin)} mm</b></li><li><span class="muted">${t('ck4')}</span><b>${nf(q.volume, 0)} cm³</b></li></ul></div>` : ''}
-    <div class="sec"><p class="note">${t('stTip')}</p><p class="note" style="margin-top:8px">${t('stLic')}</p></div>`;
+    <div class="sec">${this.p.head.glasses !== 'none' && (s.custom ? Number(s.hx) : s.h) < 200 ? `<p class="note" style="margin-bottom:8px">${t('stSpecs')}</p>` : ''}<p class="note">${t('stTip')}</p><p class="note" style="margin-top:8px">${t('stLic')}</p></div>`;
   }
   hOk() { const s = this.st, n = Number(s.hx); return !s.custom || (/^\d+$/.test(s.hx) && n >= MIN_H && n <= MAX_H); }
   hNote() { const s = this.st; return !this.hOk() ? t('hBad', { a: MIN_H, b: MAX_H }) : s.h > 250 ? t('hTall') : s.h < 100 ? t('hSmall') : ''; }
@@ -303,8 +304,8 @@ export class App {
     else if (a === 'sex' || a === 'who') { await this.setSex(x as Sex); $<HTMLElement>(a === 'sex' ? `[data-a=sex][data-v=${x}]` : '[data-a=whoask]')?.focus({ preventScroll: true }); }
     else if (a === 'connect') { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); this.ask(); } } else if (a === 'askx') this.ask(false);
     else if (a === 'whoask') this.who(true);
-    else if (a === 'hair' || a === 'tone' || a === 'specs' || a === 'beard') { this.press(a, x); if (a === 'hair') p.styled = true; await this.setHead(a === 'hair' ? { hair: x as Hair } : a === 'tone' ? { tone: x as Tone } : a === 'specs' ? { glasses: x as Glasses } : { beard: x === '1' }); if (a === 'specs' && this.route === 'head') { this.render(); $<HTMLElement>(`[data-a=specs][data-v=${x}]`)?.focus({ preventScroll: true }); } }
-    else if (a === 'faceoff') { this.faceMsg = null; await this.setHead({ face: null }); this.render(); }
+    else if (a === 'hair' || a === 'tone' || a === 'specs' || a === 'beard') { this.press(a, x); if (a === 'hair') p.cut = true; await this.setHead(a === 'hair' ? { hair: x as Hair } : a === 'tone' ? { tone: x as Tone } : a === 'specs' ? { glasses: x as Glasses } : { beard: x === '1' }); if (a === 'specs' && this.route === 'head') { this.render(); $<HTMLElement>(`[data-a=specs][data-v=${x}]`)?.focus({ preventScroll: true }); } }
+    else if (a === 'faceoff') { this.faceMsg = null; await this.setHead({ face: null, skin: null }); this.render(); }
     else if (a === 'span') { this.span = x as Span; this.sel = []; this.render(); this.scene(); $<HTMLElement>(`[data-a=span][data-v=${x}]`)?.focus({ preventScroll: true }); }
     else if (a === 'mon') this.pickMonth(Number(x)); else if (a === 'mall') this.pickMonth(-1); else if (a === 'wk') { clearTimeout(this.wkT); this.weekTo(x === '1'); }
     else if (a === 'install') { const i = this.inst; this.inst = null; b.remove(); await i?.prompt(); }

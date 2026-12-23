@@ -24,7 +24,7 @@ Something wrong or missing? Open an issue in this repository.
 ## What it does
 
 - **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the period: each one is drawn on the scale of your own history, so twelve weeks and two years do not look alike. Even at full size the body stays within what a drug-free lifter can look like.
-- **Your head**: man or woman, nine hairstyles, four hair colours, beard, glasses, and your own face from one photo. The same head shows on the body, in the story and on the printed statue.
+- **Your head**: every body starts without hair. In Statue you pick one of eight hairstyles, four hair colours, beard, glasses, or your own face from one photo. The same head then shows on the body, in the story and on the printed statue.
 - **Twelve months, twelve bodies**: one small body per calendar month, all on one scale, with the same numbers in a table. Pick two months to put them side by side.
 - **Hidden in your log**: up to three findings, each about a different muscle, with the chart that proves it. More sets without more strength. More strength without more sets. A muscle that works without ever being named. One always left for the end of the session. Two opposite muscles far apart. One that dropped lately. Nothing is said before eight sessions.
 - **Does the work pay?**: change in weekly sets next to change in estimated strength, muscle by muscle, between two periods.
@@ -52,7 +52,7 @@ The shape shows training volume. It is not the user's real body.
 
 Sessions go from the Hevy API to the browser and are never stored. The four functions in `api/oauth` only swap the OAuth code and refresh the token. Tokens live in HttpOnly cookies. Scopes: `read-workout`, `read-exercise`, `read-profile`.
 
-A face photo is read in the browser by two small networks served by the site itself. It is neither sent nor kept: only 468 points stay in local storage, until the visitor removes them.
+A face photo is read in the browser by two small networks served by the site itself. It is neither sent nor kept: only 468 points and a small grey print of the features (256 x 336 pixels) stay in local storage, until the visitor removes them.
 
 The browser also keeps the settings and the date of the last session read, to show what is new.
 
@@ -71,7 +71,7 @@ The Hevy connection needs `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET` (or `CLIENT_
 
 ## How the body is made
 
-`tools/body` builds both bodies with scripts: MakeHuman base mesh and targets, muscle regions and relief transferred from an anatomy atlas, a belly profile and fibre direction for each muscle, then compression (about 1.3 MB per body). `measure.py` checks the result with a virtual tape measure: from never trained to full size, the 1.75 m man goes from a 30 to a 38 cm arm and from a 103 to a 108 cm chest, the 1.61 m woman from a 25 to a 30 cm arm. Hair, beard and glasses are closed volumes sculpted by `hair.py` around each head; glasses have a second, sturdier version for printing. For a photo, 468 landmarks are aligned on the head and a smooth displacement field, limited to 16 mm, moves skin, hair and glasses together: a likeness, not a portrait. The statue is a signed distance field of the sculpted mesh joined to a base, remeshed with surface nets.
+`tools/body` builds both bodies with scripts: MakeHuman base mesh and targets, muscle regions and relief transferred from an anatomy atlas, a belly profile and fibre direction for each muscle, then compression (about 1.3 MB per body). `measure.py` checks the result with a virtual tape measure: from never trained to full size, the 1.75 m man goes from a 30 to a 38 cm arm and from a 103 to a 108 cm chest, the 1.61 m woman from a 25 to a 30 cm arm. Hair, beard and glasses are closed volumes sculpted by `hair.py` around each head; glasses have a second, sturdier version for printing. For a photo, 468 landmarks are aligned on the head and a smooth displacement field, limited to 16 mm, moves skin, hair and glasses together. The grey print (brightness divided by its surroundings, so the light of the photo is gone) then darkens and cuts in eyebrows, eyes and lips. One photo gives no true profile. The statue is a signed distance field of the sculpted mesh joined to a base, remeshed with surface nets; the head is carved again on a grid three times finer.
 
 ## Licences
 
