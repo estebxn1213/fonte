@@ -63,11 +63,12 @@ def geo(src,d0,lim):
     G2=sp.bmat([[G,None],[sp.coo_matrix((d0+1e-7,(np.zeros(len(src),int),src)),(1,n)),sp.coo_matrix((1,1))]]).tocsr(); r=dijkstra(G2,indices=n,limit=lim).ravel()[:n]; r[~np.isfinite(r)]=lim; return r
 sd=np.full(n,1.); np.minimum.at(sd,a_,t*ln); np.minimum.at(sd,b_,(1-t)*ln); q=np.flatnonzero(sd<1); dist=m.smooth(geo(q,sd[q],.05),2)
 neutral=no>.5; Ru=np.array([max(2e-3,np.quantile(dist[(u==i)&~neutral],.93)) if ((u==i)&~neutral).sum()>9 else .01 for i in range(K)]); belly=np.sin(np.clip(dist/Ru[u],0,1)*np.pi/2)
-fade=m.smooth(np.clip(1-no*1.5,0,1),24); gain=1. if M_ else .62; NS=m.normals(m.smooth(P,30)); tick('distances')
+fade=m.smooth(np.clip(1-no*1.5,0,1),24); gain=.5 if M_ else .36; # relief discret : muscles visibles, pas une seche de competition
+NS=m.normals(m.smooth(P,30)); tick('distances')
 # relief propre a l'atlas : hauteur signee, filtree passe-haut
 YN=m.normals(Y); YN=np.where((YN*NS).sum(1,keepdims=True)<.2,NS,YN); d,j=tree.query(Y+YN*.006,k=8,workers=8); w=1/(d+.0015); hd=(((sv[j]-Y[:,None])*YN[:,None]).sum(2)*w).sum(1)/w.sum(1); hd=np.clip(hd,-.012,.012); hd=m.smooth(hd,8); hp=np.clip(hd-m.smooth(hd,110),-.003,.003); hp=.5*(hp+hp[cKDTree(P).query(P*[-1,1,1],workers=8)[1]]); tick(f'relief atlas {np.std(hp)*1e3:.2f} mm')
 h=belly*uh[u]*.8*gain-np.exp(-(dist/.0040)**2)*ug[u]*gain
-wa=np.where(np.isin(u,uid('ra','er','eo')),.25,1.); wa[np.isin(u,uid('eo'))]=.6; wa[np.isin(u,uid('tf','gm','ad'))]=.35; h+=m.smooth(wa,10)*hp*(.9 if M_ else .65)
+wa=np.where(np.isin(u,uid('ra','er','eo')),.25,1.); wa[np.isin(u,uid('eo'))]=.6; wa[np.isin(u,uid('tf','gm','ad'))]=.35; h+=m.smooth(wa,10)*hp*(.6 if M_ else .4)
 # abdominaux : ligne blanche + 3 intersections
 ra=m.smooth(np.isin(u,uid('ra')),3); ax,ay=abs(Y[:,0]),Y[:,1]; g=np.exp(-(ax/.0045)**2)*.0042
 cuts=(1.040,1.102,1.163); yy=ay-ax*.12
@@ -79,7 +80,7 @@ h=m.smooth(h*fade,2)
 # gonflement
 zz=uz[u].astype(int); zz[neutral]=0; bz=np.unique(e[zz[e[:,0]]!=zz[e[:,1]]]); dz=geo(bz,np.zeros(len(bz)),.09)
 Rz=np.array([max(2e-3,np.quantile(dz[zz==i],.88)) if (zz==i).sum()>9 else .01 for i in range(len(ZN))])[zz]; xz=np.clip(dz/Rz,0,1); xz=xz*xz*(3-2*xz)
-AMP=dict(none=0,chest=26,shoulders=20,biceps=19,triceps=19,forearms=10,lats=24,upper_back=15,traps=17,lower_back=9,abdominals=8,glutes=24,abductors=12,adductors=12,quadriceps=25,hamstrings=20,calves=17,neck=6); amp=np.array([AMP[k] for k in ZN])*1e-3*(1 if M_ else .8)
+AMP=dict(none=0,chest=18,shoulders=10,biceps=14,triceps=14,forearms=6,lats=16,upper_back=10,traps=9,lower_back=6,abdominals=5,glutes=15,abductors=7,adductors=8,quadriceps=17,hamstrings=14,calves=5,neck=5); amp=np.array([AMP[k] for k in ZN])*1e-3*(1 if M_ else .76)
 Rm=np.array([np.quantile(dz[zz==i],.95) if (zz==i).sum()>9 else 0 for i in range(len(ZN))]); amp=np.minimum(amp,Rm*.62); print('ampleur mm',dict(zip(ZN,np.round(amp*1e3,1)))); sw=m.smooth(xz*(.75+.25*belly)*fade*(zz>0),60)*amp[zz]; tick('gonflement')
 P2=P+NS*h[:,None]
 hd_=m.smooth(np.clip((P[:,1]-(mh['sho'][1]+.115))/.05,0,1),20)[:,None]; P2=P2*(1-.55*hd_)+m.smooth(P2,70)*.55*hd_   # visage simplifie
@@ -88,7 +89,13 @@ hy,sy=mh['hip'][1],mh['sho'][1]; arm=S[:,[i for i,q in enumerate(SN) if q[:2] in
 if not M_:
     f=P[:,2]>np.median(P[Tor>.8,2]); top=sy-.045-np.where(f,.02,.0)*np.cos(np.clip(ax/.07,0,1)*np.pi/2); body=np.minimum(np.minimum(top-yy+.012,yy-(sy-.222)),(.30-arm)*.12)
     xc=np.where(f,.080,np.interp(yy,[sy-.12,sy-.02,sy+.05],[.022,.040,.080])); strap=np.minimum.reduce([.018-abs(ax-xc),yy-(sy-.13),sy+.12-yy,(.22-arm)*.12]); kk=.02; h_=np.clip(.5+.5*(body-strap)/kk,0,1); sdv=np.maximum(sdv,strap*(1-h_)+body*h_+kk*h_*(1-h_))
-sdv=m.smooth(sdv,3); core=np.clip(sdv/.02,0,1); core=m.smooth(core*core*(3-2*core),20)[:,None]*(.6 if M_ else .75); P2=P2*(1-core)+m.smooth(P2,60)*core; P2+=m.normals(P2)*(np.clip(sdv/.0035+.5,0,1)*.0024)[:,None]; cl=np.clip(sdv,-.03,.03)
+sdv=m.smooth(sdv,3); core=np.clip(sdv/.02,0,1); core=m.smooth(core*core*(3-2*core),20)[:,None]*(.6 if M_ else .75); P2=P2*(1-core)+m.smooth(P2,60)*core
+if not M_:   # le tissu est tendu : aucun relief a la pointe de la poitrine
+    for s_ in (1,-1):
+        c_=np.flatnonzero((zz==ZN.index('chest'))&(P[:,0]*s_>.04)); c_=P[c_[P[c_,2].argmax()]]; w_=np.clip(1.6-np.linalg.norm(P-c_,axis=1)/.035,0,1); w_=m.smooth(w_*w_*(3-2*w_),10)[:,None]; P2=P2*(1-w_)+m.smooth(P2,260)*w_
+# le short est tendu d'une fesse a l'autre : le pli de l'entrejambe ne se dessine pas, et rien n'y gonfle
+c_=np.flatnonzero((ax<.0015)&(yy<hy+.05)&(yy>hy-.3)); c_=P[c_[yy[c_].argmin()]]; w_=np.clip(1.7-np.linalg.norm((P-c_-[0,.030,-.065])/[.045,.050,.070],axis=1),0,1); w_=m.smooth(w_*w_*(3-2*w_),10); P2=P2*(1-w_[:,None])+m.smooth(P2,500)*w_[:,None]; sw=sw*(1-.8*w_)
+P2+=m.normals(P2)*(np.clip(sdv/.0035+.5,0,1)*.0024)[:,None]; cl=np.clip(sdv,-.03,.03)
 # --- fibres : 2 coordonnees perpendiculaires a la direction du muscle (repere atlas, cote gauche)
 YL=Y*np.where(P[:,:1]>=0,1,-1)**np.array([[1,0,0]]); FO={'pc':hum(.30),'pb':hum(.30),'la':hum(.14),'tm':sho+[-.012,.03,-.01],'tu':sho+[-.012,.03,-.01],'da':hum(.62),'dl':hum(.62),'dp':hum(.62),'gx':np.array([.145,.80,-.03]),'in':sho+[-.01,.005,-.01],'tj':hum(.16)}; AX={'ra':[0,1,0],'er':[.06,1,0],'eo':[-.62,-.78,.1],'sa':[.8,-.5,.3]}
 fib=np.zeros((n,2))
@@ -102,6 +109,7 @@ for i,(nm,s) in enumerate(un):
     if nm in FO: v=YL[w]-F0; v=v/np.maximum(np.linalg.norm(v,axis=1,keepdims=True),.02)*r0
     else: v=YL[w]-c0
     fib[w]=np.stack([v@b1,v@b2],1)
+U0=P2.copy(); SG=np.array([x[:2] for x in SN])[S.argmax(1)]   # avant la pose, pour measure.py
 # --- posture
 def rot(P,c,axs,a):
     w=np.flatnonzero(np.abs(a)>1e-5)
@@ -125,8 +133,8 @@ for s,k in((1,'L'),(-1,'R')):
 P2[:,1]-=P2[:,1].min(); P2[:,2]-=(P2[:,2].min()+P2[:,2].max())/2
 N=m.normals(P2); g=m.grad(P2,sw); occ=m.smooth(ao(P2,N),2); cv=((m.smooth(P2,10)-P2)*N).sum(1); br=((m.smooth(P2,90)-P2)*N).sum(1); cav=np.clip(cv*420+br*70,-1,1); tick('posture + occlusion')
 edge=np.clip(dist/.006,0,1); thin=np.clip(m.smooth(sum(S[:,[SN.index(q+k)]].ravel() for q in('ha',) for k in 'LR'),6),0,1)
-np.savez(out,P=P2.astype(np.float32),T=m.T.astype(np.uint32),N=N.astype(np.float32),zone=zz.astype(np.uint8),unit=u.astype(np.uint8),belly=belly*fade,edge=edge,sw=sw,g=g,occ=occ,cav=cav,cloth=cl,fib=fib,thin=thin,fade=fade,names=np.array(ZN))
-for k in('P','T','N','zone','belly','edge','sw','g','occ','cav','cloth','fib','thin'): pass
+q0=np.unique(e[(zz[e[:,0]]==0)!=(zz[e[:,1]]==0)]); rim=np.clip(geo(q0,np.zeros(len(q0)),.03)/.018-.12,0,1); belly*=fade*m.smooth(rim*rim*(3-2*rim),6)*(zz>0)   # la couleur s'eteint avant la tete, les mains et les pieds
+np.savez(out,P=P2.astype(np.float32),T=m.T.astype(np.uint32),N=N.astype(np.float32),zone=zz.astype(np.uint8),unit=u.astype(np.uint8),belly=belly,edge=edge,sw=sw,g=g,occ=occ,cav=cav,cloth=cl,fib=fib,thin=thin,fade=fade,U0=U0.astype(np.float32),SG=SG,mh=json.dumps({k:v.tolist() for k,v in mh.items()}),names=np.array(ZN))
 json.dump(dict(n=int(n),t=int(len(m.T)),height=float(np.ptp(P2[:,1])),zones=ZN),open(out+'.json','w'))
-V=np.hstack([P2,N,zz[:,None],belly[:,None]*fade[:,None],edge[:,None],sw[:,None],g,occ[:,None],cav[:,None],cl[:,None],fib,thin[:,None],u[:,None]]).astype('<f4'); V.tofile(out+'.v.bin'); m.T.astype('<u4').tofile(out+'.i.bin')
+V=np.hstack([P2,N,zz[:,None],belly[:,None],edge[:,None],sw[:,None],g,occ[:,None],cav[:,None],cl[:,None],fib,thin[:,None],u[:,None]]).astype('<f4'); V.tofile(out+'.v.bin'); m.T.astype('<u4').tofile(out+'.i.bin')
 tick('fin'); print(sex,n,{ZN[i]:int((zz==i).sum()) for i in range(len(ZN))},'h',round(float(np.ptp(P2[:,1])),3),'occ',np.round(np.quantile(occ,[.05,.5,.95]),2))

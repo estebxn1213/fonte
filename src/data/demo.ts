@@ -30,6 +30,7 @@ export const LIBRARY: Row[] = [
   ['backext', 'Back Extension (Machine)', 'Extension du dos (Machine)', 'lower_back', [], 45, 12],
   ['abd', 'Hip Abduction (Machine)', 'Abduction hanches (Machine)', 'abductors', [], 45, 15],
   ['add', 'Hip Adduction (Machine)', 'Adduction hanches (Machine)', 'adductors', [], 45, 15],
+  ['neck', 'Lying Neck Curls (Weighted)', 'Flexion du cou allongé (Lesté)', 'neck', [], 5, 15],
 ];
 /** A balanced week: about the same number of sets for every muscle, except three that lag a little (abs, lower back, calves). */
 const DAYS: [title: string, weekday: number, ex: [string, number][]][] = [
@@ -55,7 +56,7 @@ export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
         const r = L.get(id)!, prog = 1 + 0.18 * (w / 51), more = !light && FOCUS[Math.min(3, Math.floor(w / 13))].includes(id) ? 1 : 0, sets = Math.max(2, n + more + (peak && !LAG.has(id) ? 1 : 0) - (light ? 1 : 0) - (rnd() > 0.92 ? 1 : 0)), kg = r[5] ? Math.round((r[5] * prog * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null;
         return { tid: id, name: lang === 'fr' ? r[2] : r[1], sets: Array.from({ length: sets }, (_, i) => ({ kg, reps: Math.max(4, Math.round(r[6] + 1 - i + rnd() * 1.5)), sec: null })) };
       });
-      workouts.push({ id: `demo-${w}-${day}`, t: d.getTime(), title, ex });
+      workouts.push({ id: `demo-${w}-${day}`, t: d.getTime(), title, ex, min: Math.round(5 + ex.reduce((s, e) => s + e.sets.length, 0) * (2.7 + ((w * 7 + day * 3) % 5) * 0.1)) });
     }
   }
   const templates: Record<string, Template> = {}; for (const r of LIBRARY) templates[r[0]] = { name: lang === 'fr' ? r[2] : r[1], p: r[3], s: r[4], type: 'weight_reps' };

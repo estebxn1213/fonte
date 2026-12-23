@@ -37,7 +37,8 @@ export function normalize(raw: any[], tpls: any[]): Pick<Dataset, 'workouts' | '
       const all = e.sets ?? [], sets = all.filter((s: any) => s.type !== 'warmup'); warmups += all.length - sets.length; if (!templates[e.exercise_template_id]) unmatched += sets.length;
       if (sets.length) ex.push({ tid: e.exercise_template_id, name: e.title, sets: sets.map((s: any) => ({ kg: s.weight_kg ?? null, reps: s.reps ?? null, sec: s.duration_seconds ?? null })) });
     }
-    workouts.push({ id: w.id, t: Date.parse(w.start_time), title: w.title ?? '', ex });
+    const t = Date.parse(w.start_time), min = (Date.parse(w.end_time ?? '') - t) / 60000;
+    workouts.push({ id: w.id, t, title: w.title ?? '', ex, ...(min > 0 ? { min } : {}) });
   }
   return { workouts: workouts.sort((a, b) => b.t - a.t), templates, warmups, unmatched };
 }

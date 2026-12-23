@@ -37,11 +37,17 @@ export function counts(s: Series, a = 0, b = s.weeks.length - 1, half = true): C
   GROUPS.forEach((g, k) => { let d = 0, x = 0; for (let i = a; i <= b; i++) { d += s.direct[i][k]; x += s.assist[i][k]; } r[g] = { direct: d, assist: x, total: d + (half ? HALF * x : 0) }; });
   return r;
 }
-export type Reference = { mode: 'top' } | { mode: 'target'; sets: number };
-/** 0..1 per muscle. "top": 1 = most trained muscle at the end of the period. "target": 1 = the weekly goal, on average. */
+/** Weekly goal per muscle, in sets (assisting sets count half). 0 = no goal. */
+export type Goals = Record<Group, number>;
+/** Starting goals: more for the big muscles, less for the small ones. The user changes them. */
+export const GOALS: Goals = { chest: 10, shoulders: 10, biceps: 8, triceps: 8, forearms: 0, lats: 12, upper_back: 12, traps: 0, lower_back: 6, abdominals: 8, glutes: 10, abductors: 0, adductors: 0, quadriceps: 12, hamstrings: 10, calves: 8, neck: 0 };
+/** SCALE: sets per week that fill the body and the bars of a muscle without a goal */
+export const MAX_GOAL = 30, SCALE = 10, scaleOf = (goals: Goals, g: Group) => goals[g] || SCALE;
+export type Reference = { mode: 'top' } | { mode: 'target'; goals: Goals };
+/** 0..1 per muscle. "top": 1 = most trained muscle at the end of the period. "target": 1 = the weekly goal of that muscle, on average. */
 export function levels(c: Counts, ref: Reference, topTotal: number, weeks: number): Record<Group, number> {
-  const den = ref.mode === 'top' ? topTotal : ref.sets * Math.max(1, weeks), r = {} as Record<Group, number>;
-  for (const g of GROUPS) r[g] = den > 0 ? Math.min(1, c[g].total / den) : 0; return r;
+  const r = {} as Record<Group, number>;
+  for (const g of GROUPS) { const den = ref.mode === 'top' ? topTotal : scaleOf(ref.goals, g) * Math.max(1, weeks); r[g] = den > 0 ? Math.min(1, c[g].total / den) : 0; } return r;
 }
 export const top = (c: Counts) => Math.max(0, ...GROUPS.map(g => c[g].total));
 export const ranked = (c: Counts) => [...GROUPS].sort((a, b) => c[b].total - c[a].total);

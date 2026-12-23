@@ -97,9 +97,12 @@ body.r-statue,body.r-next,body.r-compare,body.r-muscle{--dock:24px}
 #end img{height:min(74svh,760px);aspect-ratio:9/16;border-radius:var(--r);border:1px solid var(--ln);background:var(--sf)}#end div{display:grid;gap:12px;width:280px}
 @keyframes in{from{opacity:0;transform:translateY(16px)}}
 
-.late{list-style:none;padding:0;margin-top:4px}.late li{display:grid;grid-template-columns:96px 1fr 92px;gap:0 12px;align-items:center;min-height:40px;font-size:14px}.late .num{font-size:20px;text-align:right}.late .note{grid-column:2/-1;margin:-8px 0 8px}
+.late{list-style:none;padding:0;margin-top:4px}.late li{display:grid;grid-template-columns:86px 1fr 132px;gap:0 12px;align-items:center;grid-template-rows:40px;font-size:14px}.late .num{font-size:20px;text-align:right}.late .note{grid-column:2/-1;margin:-8px 0 8px}
 .lb{position:relative;height:8px;border-radius:2px;background:var(--sf2)}.lb i{position:absolute;top:0;bottom:0;left:0;border-radius:2px;background:var(--ac);transition:width .3s var(--ease),left .3s var(--ease)}.lb i.b,.key i.b{background:var(--soft)}
 .key{display:flex;align-items:center;gap:6px;margin-top:8px}.key i{width:12px;height:8px;border-radius:2px;background:var(--ac)}.key i.b{margin-left:12px}
+.late .num{white-space:nowrap}.late .num .muted{font-weight:500}
+.goals summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:500;list-style:none}.goals summary::-webkit-details-marker{display:none}.goals summary::after{content:'';width:8px;height:8px;margin:0 6px;border:solid var(--t2);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s var(--ease)}.goals[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.goals ul{list-style:none;padding:0;margin:8px 0}.goals li{display:flex;align-items:center;justify-content:space-between;min-height:52px}.step button:disabled{opacity:.35;cursor:default}
 .pick{padding:16px 0;border-top:1px solid var(--ln)}.pick:first-of-type{border-top:0}
 .pick .g{display:flex;align-items:baseline;justify-content:space-between}.pick h3{font-size:26px}
 .pick .q{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.pick .q label{font-size:12px;color:var(--t2)}.pick .q input{width:100%;min-height:48px;border:1px solid var(--ln);border-radius:var(--r);background:var(--sf);text-align:center;color:var(--tx);font:700 24px/1 'Barlow Condensed',Impact,sans-serif;margin-top:4px;appearance:textfield}

@@ -3,6 +3,7 @@ export type Group = (typeof GROUPS)[number];
 export const isGroup = (g: unknown): g is Group => (GROUPS as readonly string[]).includes(g as string);
 export interface SetEntry { kg: number | null; reps: number | null; sec: number | null }
 export interface ExerciseEntry { tid: string; name: string; sets: SetEntry[] }
-export interface Workout { id: string; t: number; title: string; ex: ExerciseEntry[] }
+/** min: length of the session in minutes, when Hevy has an end time */
+export interface Workout { id: string; t: number; title: string; ex: ExerciseEntry[]; min?: number }
 export interface Template { name: string; p: Group | null; s: Group[]; type?: string }
 export interface Dataset { demo: boolean; user: string | null; unit: 'kg' | 'lbs'; workouts: Workout[]; templates: Record<string, Template>; warmups: number; unmatched: number }

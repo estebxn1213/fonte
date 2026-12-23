@@ -13,14 +13,13 @@ V=np.array(V)
 def tgt(n,w):
     for l in open(D+'/mh/'+n):
         if l.strip() and l[0]!='#': p=l.split(); V[int(p[0])]+=w*np.array([float(x) for x in p[1:4]])
-tgt(f'caucasian-{sex}-young.target',1); tgt(f'universal-{sex}-young-maxmuscle-averageweight.target',1 if sex=='male' else .8)
-tgt(f'{sex}-young-maxmuscle-averageweight-idealproportions.target',1)
+# corps de depart : sportif ordinaire. MU melange la musculature moyenne (0) et maximale (1) de MakeHuman
+MU=dict(male=.04,female=.04)[sex]
+tgt(f'caucasian-{sex}-young.target',1); tgt(f'universal-{sex}-young-averagemuscle-averageweight.target',1-MU); tgt(f'universal-{sex}-young-maxmuscle-averageweight.target',MU)
+tgt(f'{sex}-young-maxmuscle-averageweight-idealproportions.target',.35)
 M_=sex=='male'
-MODS={'torso-vshape-incr':(.55,.30),'torso-muscle-dorsi-incr':(.40,.18),'torso-muscle-pectoral-incr':(.50,0)}
+MODS={'torso-vshape-incr':(.12,.05)}
 for t,w in MODS.items(): tgt(t+'.target',w[0] if M_ else w[1])
-LIMB={'upperleg-muscle-incr':(1.0,.75),'lowerleg-muscle-incr':(.9,.6),'upperleg-scale-depth-incr':(.35,.10),'upperleg-scale-horiz-incr':(.35,.05),'upperarm-shoulder-muscle-incr':(.55,.45),'upperarm-muscle-incr':(.0,.25),'lowerarm-muscle-incr':(.35,.2),'hand-scale-decr':(.25,.15),'lowerleg-scale-depth-incr':(.25,.05)}
-for t,w in LIMB.items():
-    for sd in 'lr': tgt(f'{sd}-{t}.target',w[0] if M_ else w[1])
 if not M_: tgt('female-young-maxmuscle-averageweight-mincup-maxfirmness.target',.7)
 sk=json.load(open(D+'/mh/default.mhskel')); J={n:V[i].mean(0) for n,i in sk['joints'].items()}
 W=json.load(open(D+'/mh/default_weights.mhw'))['weights']
@@ -44,7 +43,29 @@ P0=np.stack([under(b+'.'+s) for s in 'LR' for b in('clavicle','shoulder01','uppe
 FK=[f'finger{f}-{k}.{s}' for s in 'LR' for f in range(1,6) for k in(1,2,3)]
 F0=np.stack([under(b) for b in FK],1)
 # --- subdivision Catmull-Clark en matrices creuses
-Q=np.array([q if len(q)==4 else q+[q[-1]] for q in Q]); used=np.unique(Q); mp=-np.ones(len(V),int); mp[used]=np.arange(len(used)); Q=mp[Q]
+Q=[q if len(q)==4 else q+[q[-1]] for q in Q]
+# --- bouche : la poche interieure est coupee a l'anneau des levres (520 en haut, 523 en bas) puis fermee, sinon la statue est creuse derriere les levres
+def close_mouth(Q,a=520,z=523,inner=588):
+    from collections import defaultdict
+    nb=defaultdict(set); vf=defaultdict(list)
+    for i,q in enumerate(Q):
+        for k in range(4): nb[q[k]].add(q[k-1]); nb[q[k-1]].add(q[k]); vf[q[k]].append(i)
+    r=[a,next(b for b in nb[a] if V[b,0]>1e-3)]
+    while True:
+        c=r[-1]; near={x for i in vf[c] if r[-2] in Q[i] for x in Q[i]}; b=next(x for x in nb[c] if x not in near)
+        if b==a: break
+        r.append(b)
+    m=len(r)//2; assert r[m]==z and len(r)==38,(len(r),r[m])
+    ring=set(r); seen={inner}; todo=[inner]
+    while todo:
+        for b in nb[todo.pop()]:
+            if b not in seen and b not in ring: seen.add(b); todo.append(b)
+    assert len(seen)<2000,len(seen)
+    K=[q for q in Q if not seen&set(q)]; E={(q[k-1],q[k]) for q in K for k in range(4)}; h=m//2
+    cap=[[r[i],r[i+1],r[m-i-1],r[m-i]] for i in range(-h,h)]
+    if (r[0],r[1]) in E: cap=[q[::-1] for q in cap]
+    print('bouche : faces retirees',len(Q)-len(K),'ajoutees',len(cap)); return K+cap
+Q=np.array(close_mouth(Q)); used=np.unique(Q); mp=-np.ones(len(V),int); mp[used]=np.arange(len(used)); Q=mp[Q]
 X=np.hstack([V[used],A0[used],P0[used],F0[used]])
 def cc(X,Q):
     n,m=len(X),len(Q); E=np.sort(np.stack([Q,np.roll(Q,-1,1)],2).reshape(-1,2),1); U,inv,cnt=np.unique(E,axis=0,return_inverse=True,return_counts=True); inv=inv.ravel(); e=len(U)

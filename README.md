@@ -10,11 +10,11 @@ Live: https://fonte-hevy.vercel.app (the demo needs no account)
 
 ## What it does
 
-- **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the scale (top muscle, or a weekly goal).
-- **Muscle sheet**: direct and assisting sets, weekly curve, exercises, best set, last session.
+- **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the scale (top muscle, or your weekly goals). Even at full size the body stays within what a drug-free lifter can look like.
+- **Muscle sheet**: direct and assisting sets, weekly curve against the goal of that muscle, exercises, best set, last session.
 - **Statue**: watertight STL with base and engraved name, 100, 150, 200 mm or any height from 90 to 400 mm, computed in the browser.
 - **Story**: five camera shots and a 1080 × 1920 card without name, date or weight.
-- **Catch-up session**: the muscles that are behind your weekly goal, how many sets they miss, and one session to catch up, with exercises and loads from your own history. Switch the body between now and with the session.
+- **Catch-up session**: one weekly goal per muscle, the muscles behind theirs, and one session to catch up that fits the time you have (20, 30, 45, 60 minutes or any other), with exercises and loads from your own history. The time comes from your own pace: minutes per set, rests included, median of your last 30 sessions. Switch the body between now and with the session.
 - **Compare**: two periods side by side on the same scale.
 
 The shape shows training volume. It is not the user's real body.
@@ -43,7 +43,7 @@ The Hevy connection needs `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET` (see `.env.e
 
 ## How the body is made
 
-`tools/body` builds both bodies with scripts: MakeHuman base mesh and targets, muscle regions and relief transferred from an anatomy atlas, a belly profile and fibre direction for each muscle, then compression (about 1.4 MB per body). The statue is a signed distance field of the sculpted mesh joined to a base, remeshed with surface nets.
+`tools/body` builds both bodies with scripts: MakeHuman base mesh and targets, muscle regions and relief transferred from an anatomy atlas, a belly profile and fibre direction for each muscle, then compression (about 1.3 MB per body). `measure.py` checks the result with a virtual tape measure: from never trained to full size, the 1.75 m man goes from a 30 to a 38 cm arm and from a 103 to a 108 cm chest, the 1.61 m woman from a 25 to a 30 cm arm. The statue is a signed distance field of the sculpted mesh joined to a base, remeshed with surface nets.
 
 ## Licences
 

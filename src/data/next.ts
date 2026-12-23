@@ -1,26 +1,38 @@
-import { addWeeks, counts, DAY, exercises, HALF, lastTrained, monday, series, WEEK } from './aggregate';
+import { addWeeks, counts, DAY, exercises, HALF, lastTrained, monday, series, WEEK, type Goals } from './aggregate';
 import { LIBRARY } from './demo';
 import { GROUPS, type Dataset, type Group, type SetEntry } from './types';
 export interface Pick { group: Group; tid: string; name: string; fresh: boolean; sets: number; reps: number; kg: number | null; why: { avg: number; target: number; days: number | null; last: SetEntry | null; up: 'load' | 'reps' | 'new' | 'body'; times: number }; options: { tid: string; name: string }[] }
-const MAIN: Group[] = ['chest', 'shoulders', 'biceps', 'triceps', 'lats', 'upper_back', 'abdominals', 'glutes', 'quadriceps', 'hamstrings', 'calves', 'lower_back'];
+const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const round = (kg: number) => Math.max(0.5, Math.round(kg / (kg >= 20 ? 2.5 : 0.5)) * (kg >= 20 ? 2.5 : 0.5));
 /** Average weekly sets per muscle over the last 4 weeks and the current one. */
 export function recent(d: Dataset, now = Date.now()): Record<Group, number> {
   const p = { from: addWeeks(monday(now), -4), to: now + 1 }, c = counts(series(d, p)), wk = Math.max(1, (now - p.from) / WEEK), r = {} as Record<Group, number>;
   for (const g of GROUPS) r[g] = c[g].total / wk; return r;
 }
-export interface Late { g: Group; avg: number; miss: number; days: number | null; rested: boolean }
-/** Muscles at least one weekly set below the goal, furthest behind first. Rested: not trained directly for 2 days. */
-export function late(d: Dataset, target = 10, now = Date.now()): Late[] {
-  const avg = recent(d, now); return MAIN.map(g => { const l = lastTrained(d, g), days = l ? Math.floor((now - l) / DAY) : null; return { g, avg: avg[g], miss: target - avg[g], days, rested: days === null || days >= 2 }; }).filter(x => x.miss >= 1).sort((a, b) => b.miss - a.miss);
+export interface Late { g: Group; avg: number; target: number; miss: number; days: number | null; rested: boolean }
+/** Muscles at least one weekly set below their own goal. First: the smallest share of its goal. Rested: not trained directly for 2 days. */
+export function late(d: Dataset, goals: Goals, now = Date.now()): Late[] {
+  const avg = recent(d, now); return GROUPS.filter(g => goals[g] - avg[g] >= 1).map(g => { const l = lastTrained(d, g), days = l ? Math.floor((now - l) / DAY) : null, target = goals[g]; return { g, avg: avg[g], target, miss: target - avg[g], days, rested: days === null || days >= 2 }; }).sort((a, b) => a.avg / a.target - b.avg / b.target);
 }
-/** Catch-up session: one exercise per late and rested muscle, with the sets it misses each week (2 to 5). */
-export function nextSession(d: Dataset, target = 10, now = Date.now(), size = 5): Pick[] {
-  const year = { from: now - 365 * DAY, to: now + 1 };
-  return late(d, target, now).filter(x => x.rested).slice(0, size).map(x => {
-    const known = exercises(d, x.g, year).filter(e => !e.assist), best = known[0], sets = Math.min(5, Math.max(2, Math.ceil(x.miss)));
+/** Minutes one working set takes this person, rests, warm-ups and changes of machine included: median of the last 30 timed sessions. n = 0: not enough of them, 3 minutes. */
+export function pace(d: Dataset, now = Date.now()): { per: number; n: number } {
+  const r = d.workouts.filter(w => w.t <= now && w.min && w.min >= 10 && w.min <= 240).map(w => ({ m: w.min!, n: w.ex.reduce((s, e) => s + e.sets.length, 0) })).filter(x => x.n >= 4).slice(0, 30).map(x => x.m / x.n).sort((a, b) => a - b), n = r.length;
+  return n < 5 ? { per: 3, n: 0 } : { per: clamp((r[(n - 1) >> 1] + r[n >> 1]) / 2, 1.5, 6), n };
+}
+/** Sets for each muscle, in order: up to 3 each while the time lasts, then what is left goes to the furthest behind, up to its need. */
+export function share(need: number[], room: number, size = 6): number[] {
+  const r = need.map(() => 0); let left = Math.max(2, room), k = 0;
+  need.forEach((n, i) => { const s = Math.min(3, n, left); if (k < size && s >= Math.min(2, n)) { r[i] = s; left -= s; k++; } });
+  for (let more = true; more && left > 0;) { more = false; for (let i = 0; i < r.length && left > 0; i++) if (r[i] && r[i] < need[i]) { r[i]++; left--; more = true; } }
+  return r;
+}
+/** Catch-up session that fits in the given minutes: one exercise per late and rested muscle, with the sets it misses each week (2 to 5). */
+export function nextSession(d: Dataset, goals: Goals, mins: number, now = Date.now()): Pick[] {
+  const year = { from: now - 365 * DAY, to: now + 1 }, L = late(d, goals, now).filter(x => x.rested), sh = share(L.map(x => clamp(Math.ceil(x.miss), 2, 5)), Math.floor(mins / pace(d, now).per + 1e-9));
+  return L.flatMap((x, i) => {
+    const known = exercises(d, x.g, year).filter(e => !e.assist), best = known[0], sets = sh[i]; if (!sets) return [];
     const lib = LIBRARY.filter(r => r[3] === x.g).map(r => ({ tid: 'lib:' + r[0], name: d.templates[r[0]]?.name ?? r[1] })), options = [...known.map(e => ({ tid: e.tid, name: e.name })), ...lib.filter(o => !known.some(k => k.name === o.name))].slice(0, 8);
-    return plan(d, x, best ? { tid: best.tid, name: best.name } : options[0] ?? { tid: 'lib:none', name: '' }, sets, target, options);
+    return options.length ? [plan(d, x, best ? { tid: best.tid, name: best.name } : options[0], sets, x.target, options)] : [];
   });
 }
 /** Weekly sets each muscle would gain if this session were done once a week. Same counting as everywhere: 1 and 0.5. */

@@ -135,12 +135,12 @@ export class Body {
 
   private vertex(s: { vertexShader: string; uniforms: Record<string, unknown> }) {
     Object.assign(s.uniforms, this.u);
-    s.vertexShader = `attribute vec4 aA,aB,aC;attribute vec2 aF;uniform vec4 uZ[18];uniform float uSculpt;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone;\n` + s.vertexShader
+    s.vertexShader = `attribute vec4 aA,aB,aC;attribute vec2 aF;uniform vec4 uZ[18];uniform float uSculpt;uniform float uSel;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;\n` + s.vertexShader
       .replace('#include <beginnormal_vertex>', `int zi=int(aA.x+.5);vec4 zz=uZ[zi];float sw=zz.w*uSculpt;vec3 objectNormal=normalize(normal-aB.yzw*${GR.toFixed(1)}*sw);
         #ifdef USE_TANGENT
         vec3 objectTangent=vec3(tangent.xyz);
         #endif
-        vA=vec4(aA.x,aA.yzw/255.);vC=aC;vF=aF*${FB};vHeat=zz.rgb;vZone=aA.x;`)
+        vA=vec4(aA.x,aA.yzw/255.);vC=aC;vF=aF*${FB};vHeat=zz.rgb;vZone=aA.x;vSel=1.-step(.5,abs(aA.x-uSel));`)
       .replace('#include <begin_vertex>', `vec3 transformed=position+normal*aB.x*${SW}*uZ[int(aA.x+.5)].w*uSculpt;`);
   }
   private depth() { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.onBeforeCompile = s => { this.vertex(s); }; return m; }
@@ -148,7 +148,7 @@ export class Body {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.58, metalness: 0, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8892a6') });
     m.onBeforeCompile = s => {
       this.vertex(s);
-      s.fragmentShader = `uniform float uAnat,uHeat,uSel,uDim,uCloth,uStone;uniform vec3 uBase,uClothC;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone;
+      s.fragmentShader = `uniform float uAnat,uHeat,uSel,uDim,uCloth,uStone;uniform vec3 uBase,uClothC;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;
       float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
       float fibre(vec2 p){float w=max(length(dFdx(p)),length(dFdy(p)));float a=vn(p*260.),b=vn(p*620.+7.),c=vn(p*95.+3.);return .5+(c-.5)*.55*smoothstep(1.,.3,w*95.)+(a-.5)*.75*smoothstep(1.,.3,w*260.)+(b-.5)*.45*smoothstep(1.,.3,w*620.);}
@@ -158,13 +158,13 @@ export class Body {
         float belly=vA.y,edge=vA.z,occ=vC.x,cav=vC.y*2.-1.,cd=(vC.z*2.-1.)*${CLOTH};
         float cl=smoothstep(-.5,.5,cd/max(fwidth(cd),1e-6))*uCloth*(1.-uAnat);
         float isZ=step(.5,vZone);float fb=fibre(vF);
-        vec3 ath=mix(uBase,vHeat,uHeat*isZ*smoothstep(0.,.30,belly)*(.74+.26*belly));
+        vec3 ath=mix(uBase,vHeat,uHeat*isZ*smoothstep(0.,.17,belly)*(.70+.30*belly));
         ath*=1.-.38*max(cav,0.)+.16*max(-cav,0.);
         vec3 tendon=vec3(.62,.58,.52);vec3 ana=mix(vHeat*.92+vec3(.03,.035,.045),tendon,(1.-smoothstep(.10,.55,belly))*.62)*mix(.62,1.22,fb);ana=mix(vec3(.30,.28,.27),ana,isZ);ana*=mix(.34,1.,smoothstep(.0,.75,edge))*(1.-.35*max(cav,0.));
         vec3 col=mix(ath,ana,uAnat);
         vec3 fab=mix(uClothC,uClothC*.5+vHeat*.40,uHeat*isZ*smoothstep(.0,.12,belly)*.9);fab=mix(fab,uBase*.93,uStone);fab*=.94+.12*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)*.25))*(1.-uStone);
         col=mix(col,fab,cl);
-        float sel=1.-step(.5,abs(vZone-uSel));col=mix(col,mix(vec3(dot(col,vec3(.3,.6,.1))),col,.45)*.20,(1.-sel*smoothstep(0.,.05,edge)*smoothstep(.0,.07,belly))*uDim);float ew=max(fwidth(edge),.004);float line=sel*uDim*smoothstep(.04,.12,belly)*smoothstep(.02,.02+ew*2.,edge)*(1.-smoothstep(.09,.09+ew*2.,edge));col=mix(col,vec3(1.),line);
+        float sw_=max(fwidth(vSel),.02);float sel=smoothstep(.5-sw_,.5+sw_,vSel);col=mix(col,mix(vec3(dot(col,vec3(.3,.6,.1))),col,.45)*.20,(1.-sel*smoothstep(0.,.05,edge)*smoothstep(.0,.07,belly))*uDim);float ew=max(fwidth(edge),.004);float line=sel*uDim*smoothstep(.04,.12,belly)*smoothstep(.02,.02+ew*2.,edge)*(1.-smoothstep(.09,.09+ew*2.,edge));col=mix(col,vec3(1.),line);
         diffuseColor.rgb=col;`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness;roughnessFactor=mix(roughnessFactor,.44,uAnat*smoothstep(.1,.6,belly));roughnessFactor=mix(roughnessFactor,.9,cl*(1.-uStone));`)
         .replace('#include <normal_fragment_maps>', `
