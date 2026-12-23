@@ -80,6 +80,6 @@ export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
     }
   }
   const templates: Record<string, Template> = {}; for (const r of LIBRARY) templates[r[0]] = { name: lang === 'fr' ? r[2] : r[1], p: r[3], s: r[4], type: 'weight_reps' };
-  return { demo: true, user: null, unit: 'kg', workouts: workouts.sort((a, b) => b.t - a.t), templates, warmups: 0, unmatched: 0 };
+  return { demo: true, unit: 'kg', workouts: workouts.sort((a, b) => b.t - a.t), templates, warmups: 0, unmatched: 0 };
 }
 export { DAY };

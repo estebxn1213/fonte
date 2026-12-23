@@ -7,14 +7,14 @@ const set = (type: string, kg = 50, reps = 8) => ({ type, weight_kg: kg, reps })
 const w = (id: string, day: string, tid: string, sets: any[]) => ({ id, title: 't', start_time: day + 'T10:00:00+00:00', exercises: [{ exercise_template_id: tid, title: 'x', sets }] });
 describe('counting', () => {
   it('drops warm-ups, keeps drop sets and failure sets, halves assistance', () => {
-    const d = { demo: false, user: null, unit: 'kg' as const, ...normalize([w('1', '2026-12-14', 'A', [set('warmup'), set('normal'), set('dropset'), set('failure')])], tpl) };
+    const d = { demo: false, unit: 'kg' as const, ...normalize([w('1', '2026-12-14', 'A', [set('warmup'), set('normal'), set('dropset'), set('failure')])], tpl) };
     const c = counts(series(d, periodOf('y0', d, now))); expect(d.warmups).toBe(1); expect(c.chest).toEqual({ direct: 3, assist: 0, total: 3 }); expect(c.triceps).toEqual({ direct: 0, assist: 3, total: 1.5 });
   });
   it('ignores duplicates between pages and cardio', () => {
-    const a = w('1', '2026-12-14', 'A', [set('normal')]), d = { demo: false, user: null, unit: 'kg' as const, ...normalize([a, a, w('2', '2026-12-15', 'B', [set('normal')])], tpl) }, s = series(d, periodOf('y0', d, now));
+    const a = w('1', '2026-12-14', 'A', [set('normal')]), d = { demo: false, unit: 'kg' as const, ...normalize([a, a, w('2', '2026-12-15', 'B', [set('normal')])], tpl) }, s = series(d, periodOf('y0', d, now));
     expect(d.workouts.length).toBe(2); expect(totalSets(s)).toBe(2); expect(GROUPS.reduce((x, g) => x + counts(s)[g].direct, 0)).toBe(1);
   });
-  it('averages start at the first session', () => { const d = { demo: false, user: null, unit: 'kg' as const, ...normalize([w('1', '2026-12-08', 'A', [set('normal')])], tpl) }; expect(series(d, periodOf('12m', d, now)).weeks.length).toBe(3); });
+  it('averages start at the first session', () => { const d = { demo: false, unit: 'kg' as const, ...normalize([w('1', '2026-12-08', 'A', [set('normal')])], tpl) }; expect(series(d, periodOf('12m', d, now)).weeks.length).toBe(3); });
   it('counts sets of unknown exercises as unmatched', () => { expect(normalize([w('1', '2026-12-14', 'ZZ', [set('normal'), set('warmup')])], tpl).unmatched).toBe(1); });
   it('weeks start on Monday, ISO numbers', () => { expect(new Date(monday(now)).getDay()).toBe(1); expect(isoWeek(monday(new Date(2026, 0, 1).getTime()))).toEqual({ year: 2026, week: 1 }); expect(isoWeek(monday(new Date(2027, 0, 2).getTime())).week).toBe(53); });
   it('cumulative weeks add up to the whole period', () => { const d = demo('en', now), s = series(d, periodOf('12m', d, now)), n = s.weeks.length, a = counts(s, 0, 20), b = counts(s, 21, n - 1), c = counts(s); for (const g of GROUPS) expect(a[g].total + b[g].total).toBeCloseTo(c[g].total); expect(totalSets(s)).toBe(d.workouts.filter(k => k.t >= s.period.from).reduce((x, k) => x + k.ex.reduce((y, e) => y + e.sets.length, 0), 0)); });
@@ -27,7 +27,7 @@ describe('counting', () => {
 });
 describe('records', () => {
   it('does not call a machine change a record', () => {
-    const d = { demo: false, user: null, unit: 'kg' as const, ...normalize([w('1', '2026-12-01', 'A', [set('normal', 40)]), w('2', '2026-12-08', 'A', [set('normal', 80)]), w('3', '2026-12-10', 'A', [set('normal', 42)])], tpl) };
+    const d = { demo: false, unit: 'kg' as const, ...normalize([w('1', '2026-12-01', 'A', [set('normal', 40)]), w('2', '2026-12-08', 'A', [set('normal', 80)]), w('3', '2026-12-10', 'A', [set('normal', 42)])], tpl) };
     const e = exercises(d, 'chest', periodOf('y0', d, now))[0]; expect(e.jump).toBe(true); expect(e.best!.kg).toBe(42);
   });
 });
@@ -42,7 +42,7 @@ describe('catch-up session', () => {
   it('shares the sets: 3 each while the time lasts, the rest to the furthest behind', () => { expect(share([5, 4, 3, 2], 6)).toEqual([3, 3, 0, 0]); expect(share([5, 4, 3, 2], 9)).toEqual([3, 3, 3, 0]); expect(share([5, 4, 3, 2], 10)).toEqual([4, 3, 3, 0]); expect(share([5, 4, 3, 2], 11)).toEqual([3, 3, 3, 2]); expect(share([5, 4, 3, 2], 99)).toEqual([5, 4, 3, 2]); expect(share([2, 4, 2], 6)).toEqual([2, 4, 0]); expect(share([5, 5], 1)).toEqual([2, 0]); expect(share([], 9)).toEqual([]); expect(share([5, 5, 5, 5, 5, 5, 5], 99)).toEqual([5, 5, 5, 5, 5, 5, 0]); });
   it('measures the pace on real session lengths, and says when it cannot', () => {
     const S = (day: number, sets_: number, min: number) => ({ ...w('p' + day, `2026-12-${String(day).padStart(2, '0')}`, 'A', Array.from({ length: sets_ }, () => set('normal'))), end_time: new Date(Date.parse(`2026-12-${String(day).padStart(2, '0')}T10:00:00+00:00`) + min * 60000).toISOString() });
-    const mk = (l: any[]) => ({ demo: false, user: null, unit: 'kg' as const, ...normalize(l, tpl) }), five = [S(1, 10, 20), S(2, 10, 30), S(3, 10, 40), S(4, 10, 25), S(5, 10, 35)];
+    const mk = (l: any[]) => ({ demo: false, unit: 'kg' as const, ...normalize(l, tpl) }), five = [S(1, 10, 20), S(2, 10, 30), S(3, 10, 40), S(4, 10, 25), S(5, 10, 35)];
     expect(pace(mk(five), now)).toEqual({ per: 3, n: 5 }); expect(pace(mk([...five, S(6, 10, 700), S(7, 1, 60)]), now)).toEqual({ per: 3, n: 5 }); expect(pace(mk(five.slice(0, 4)), now)).toEqual({ per: 3, n: 0 }); expect(mk([w('z', '2026-12-08', 'A', [set('normal')])]).workouts[0].min).toBeUndefined();
     const d = demo('en', now), l = d.workouts.slice(0, 30).map(x => x.min! / x.ex.reduce((a, e) => a + e.sets.length, 0)).sort((a, b) => a - b); expect(pace(d, now).per).toBeCloseTo((l[14] + l[15]) / 2); expect(pace(d, now).n).toBe(30);
   });
@@ -54,7 +54,7 @@ describe('catch-up session', () => {
   });
   it('proposes library exercises in the language of the page, once each, with their own history', () => {
     const T = [{ id: 'X1', title: 'Cable Crunch', type: 'weight_reps', primary_muscle_group: 'abdominals', secondary_muscle_groups: [] }, { id: 'X2', title: 'Hip Thrust (Barbell)', type: 'weight_reps', primary_muscle_group: 'glutes', secondary_muscle_groups: [] }], W = (id: string, day: string, tid: string, title: string) => ({ id, title: '', start_time: day + 'T10:00:00Z', end_time: day + 'T11:00:00Z', exercises: [{ exercise_template_id: tid, title, sets: [{ type: 'normal', weight_kg: 30, reps: 8 }] }] });
-    const D = { demo: false, user: null, unit: 'kg' as const, ...normalize([W('a', '2026-11-30', 'X1', 'Crunch Poulie'), W('b', '2025-06-02', 'X2', 'Hip thrust à la barre')], T) }, two = { ...all(0), abdominals: 8, glutes: 10 }, p = nextSession(D, two, 180, now, true), of = (g: string) => p.find(x => x.group === g)!;
+    const D = { demo: false, unit: 'kg' as const, ...normalize([W('a', '2026-11-30', 'X1', 'Crunch Poulie'), W('b', '2025-06-02', 'X2', 'Hip thrust à la barre')], T) }, two = { ...all(0), abdominals: 8, glutes: 10 }, p = nextSession(D, two, 180, now, true), of = (g: string) => p.find(x => x.group === g)!;
     expect(of('abdominals').options.map(o => o.name)).toEqual(['Crunch Poulie', 'Relevé de jambes suspendu']); expect(of('glutes').name).toBe('Hip thrust à la barre'); expect(of('glutes').fresh).toBe(false); expect(of('glutes').why.up).toBe('back'); expect(nextSession(D, two, 180, now).find(x => x.group === 'abdominals')!.options[1].name).toBe('Hanging Leg Raise');
   });
   it('nothing is behind a goal already reached', () => { expect(late(demo('en', now), all(1), now)).toEqual([]); expect(nextSession(demo('en', now), all(1), 60, now)).toEqual([]); });

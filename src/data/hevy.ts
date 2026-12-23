@@ -45,6 +45,6 @@ export function normalize(raw: any[], tpls: any[]): Pick<Dataset, 'workouts' | '
 export async function loadHevy(progress: (f: number) => void): Promise<Dataset> {
   const p = { a: [0, 1], b: [0, 1] }, tell = () => progress((p.a[0] + p.b[0]) / (p.a[1] + p.b[1]));
   const [info, w, t] = await Promise.all([get('/v1/user/info').catch(e => { if (e instanceof AuthError) throw e; return null; }), pages('/v1/workouts', 10, 'workouts', (d, n) => { p.a = [d, n]; tell(); }), pages('/v1/exercise_templates', 100, 'exercise_templates', (d, n) => { p.b = [d, n]; tell(); })]);
-  const u = info?.data ?? info; return { demo: false, user: u?.username ?? null, unit: u?.weight_unit === 'lbs' ? 'lbs' : 'kg', ...normalize(w, t) };
+  const u = info?.data ?? info; return { demo: false, unit: u?.weight_unit === 'lbs' ? 'lbs' : 'kg', ...normalize(w, t) };
 }
 export async function disconnect() { token = null; await fetch('/api/oauth/logout', { method: 'POST', headers: { 'x-fonte': '1' } }).catch(() => {}); }

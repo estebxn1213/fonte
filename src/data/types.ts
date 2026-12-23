@@ -6,4 +6,4 @@ export interface ExerciseEntry { tid: string; name: string; sets: SetEntry[] }
 /** min: length of the session in minutes, when Hevy has an end time */
 export interface Workout { id: string; t: number; title: string; ex: ExerciseEntry[]; min?: number }
 export interface Template { name: string; p: Group | null; s: Group[]; type?: string }
-export interface Dataset { demo: boolean; user: string | null; unit: 'kg' | 'lbs'; workouts: Workout[]; templates: Record<string, Template>; warmups: number; unmatched: number }
+export interface Dataset { demo: boolean; unit: 'kg' | 'lbs'; workouts: Workout[]; templates: Record<string, Template>; warmups: number; unmatched: number }

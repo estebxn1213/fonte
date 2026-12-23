@@ -3,7 +3,7 @@ import { counts, GOALS, months, periodOf, series, sessionCounts, totalSets, DAY 
 const now = new Date(2026, 11, 23, 15).getTime();
 const tpl = [['A', 'chest', ['triceps']], ['B', 'quadriceps', []], ['C', 'lats', ['biceps', 'forearms']], ['D', 'biceps', []], ['R', 'cardio', []], ['P', 'chest', []]].map(([id, p, s]) => ({ id, title: 'T' + id, type: id === 'P' ? 'reps_only' : 'weight_reps', primary_muscle_group: p, secondary_muscle_groups: s }));
 let n = 0; const w = (t: number, ex: [string, number, number?, number?][]) => ({ id: 's' + n++, title: 'x', start_time: new Date(t).toISOString(), end_time: new Date(t + 36e5).toISOString(), exercises: ex.map(([id, sets, kg = 50, reps = 8]) => ({ exercise_template_id: id, title: 'T' + id, sets: Array.from({ length: sets }, () => ({ type: 'normal', weight_kg: kg, reps })) })) });
-const data = (l: ReturnType<typeof w>[]): Dataset => ({ demo: false, user: null, unit: 'kg', ...normalize(l, tpl) });
+const data = (l: ReturnType<typeof w>[]): Dataset => ({ demo: false, unit: 'kg', ...normalize(l, tpl) });
 const A = { from: now - 60 * DAY, to: now - 30 * DAY }, B = { from: now - 30 * DAY, to: now + 1 }, days = (a: number, k: number) => Array.from({ length: k }, (_, i) => now - (a - i * 4) * DAY);
 
 describe('months', () => {
