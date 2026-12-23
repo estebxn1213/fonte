@@ -12,9 +12,9 @@ Live: https://fonte-hevy.vercel.app (the demo needs no account)
 
 - **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the scale (top muscle, or a weekly goal).
 - **Muscle sheet**: direct and assisting sets, weekly curve, exercises, best set, last session.
-- **Statue**: watertight STL with base and engraved name, 100, 150 or 200 mm, computed in the browser.
+- **Statue**: watertight STL with base and engraved name, 100, 150, 200 mm or any height from 90 to 400 mm, computed in the browser.
 - **Story**: five camera shots and a 1080 × 1920 card without name, date or weight.
-- **Next session**: late and rested muscles first, with exercises, sets and loads from your own history, each choice explained.
+- **Catch-up session**: the muscles that are behind your weekly goal, how many sets they miss, and one session to catch up, with exercises and loads from your own history. Switch the body between now and with the session.
 - **Compare**: two periods side by side on the same scale.
 
 The shape shows training volume. It is not the user's real body.

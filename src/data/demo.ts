@@ -1,56 +1,61 @@
 import { addWeeks, monday, DAY } from './aggregate';
 import type { Dataset, Group, Template, Workout } from './types';
-/** Invented person, invented sessions. Exercise names and muscle groups follow the public Hevy exercise library. */
+/** Invented person, invented sessions. Exercise names, main and assisting muscles are those of the Hevy exercise library. */
 type Row = [id: string, en: string, fr: string, p: Group, s: Group[], kg: number, reps: number];
 export const LIBRARY: Row[] = [
-  ['bench', 'Bench Press (Barbell)', 'Développé couché (Barre)', 'chest', ['triceps'], 62.5, 8],
-  ['incline', 'Incline Bench Press (Dumbbell)', 'Développé couché incliné (Haltère)', 'chest', ['shoulders', 'triceps'], 22, 10],
+  ['bench', 'Bench Press (Barbell)', 'Développé couché (Barre)', 'chest', ['triceps', 'shoulders'], 62.5, 8],
+  ['incline', 'Incline Bench Press (Dumbbell)', 'Développé couché incliné (Haltère)', 'chest', ['triceps', 'shoulders'], 22, 10],
   ['fly', 'Butterfly (Pec Deck)', 'Butterfly (Pec Deck)', 'chest', [], 45, 12],
   ['ohp', 'Shoulder Press (Dumbbell)', 'Développé épaules (Haltère)', 'shoulders', ['triceps'], 18, 10],
   ['lateral', 'Lateral Raise (Dumbbell)', 'Élévation latérale (Haltère)', 'shoulders', [], 9, 15],
   ['facepull', 'Face Pull', 'Face pull', 'shoulders', ['biceps'], 22, 15],
-  ['pulldown', 'Lat Pulldown (Cable)', 'Tirage poitrine (Poulie)', 'lats', ['upper_back', 'biceps'], 55, 10],
-  ['pullup', 'Pull Up', 'Tractions', 'lats', ['biceps', 'upper_back'], 0, 8],
-  ['row', 'Seated Cable Row - V Grip (Cable)', 'Tirage assis prise en V (Poulie)', 'upper_back', ['lats', 'biceps'], 52, 10],
-  ['shrug', 'Shrug (Dumbbell)', 'Shrug (Haltère)', 'traps', ['forearms'], 28, 12],
-  ['curl', 'Bicep Curl (Dumbbell)', 'Curl biceps (Haltère)', 'biceps', ['forearms'], 13, 10],
+  ['pulldown', 'Lat Pulldown (Cable)', 'Tirage poitrine (Poulie)', 'lats', ['upper_back', 'biceps', 'forearms'], 55, 10],
+  ['pullup', 'Pull Up', 'Tractions', 'lats', ['upper_back', 'biceps', 'forearms'], 0, 8],
+  ['row', 'Seated Cable Row - V Grip (Cable)', 'Tirage assis prise en V (Poulie)', 'upper_back', ['lats', 'biceps', 'forearms'], 52, 10],
+  ['shrug', 'Shrug (Dumbbell)', 'Shrug (Haltère)', 'traps', ['neck'], 28, 12],
+  ['curl', 'Bicep Curl (Dumbbell)', 'Curl biceps (Haltère)', 'biceps', [], 13, 10],
   ['hammer', 'Hammer Curl (Dumbbell)', 'Curl marteau (Haltère)', 'biceps', ['forearms'], 14, 10],
   ['pushdown', 'Triceps Pushdown', 'Extension triceps (Poulie)', 'triceps', [], 25, 12],
   ['skull', 'Skullcrusher (Barbell)', 'Skullcrusher (Barre)', 'triceps', [], 25, 10],
-  ['wrist', 'Seated Wrist Curl (Dumbbell)', 'Curl poignets assis (Haltère)', 'forearms', [], 10, 15],
+  ['wrist', 'Seated Palms Up Wrist Curl', 'Curl poignets assis, paumes vers le haut', 'forearms', [], 10, 15],
   ['crunch', 'Cable Crunch', 'Crunch (Poulie)', 'abdominals', [], 30, 15],
-  ['legraise', 'Hanging Leg Raise', 'Relevé de jambes suspendu', 'abdominals', [], 0, 12],
-  ['squat', 'Squat (Barbell)', 'Squat (Barre)', 'quadriceps', ['glutes', 'hamstrings', 'lower_back'], 70, 8],
+  ['legraise', 'Hanging Leg Raise', 'Relevé de jambes suspendu', 'abdominals', ['forearms'], 0, 12],
+  ['squat', 'Squat (Barbell)', 'Squat (Barre)', 'quadriceps', ['hamstrings', 'glutes'], 70, 8],
   ['legpress', 'Leg Press (Machine)', 'Presse à cuisses (Machine)', 'quadriceps', ['glutes', 'hamstrings'], 120, 12],
   ['legext', 'Leg Extension (Machine)', 'Extension jambes (Machine)', 'quadriceps', [], 45, 12],
-  ['rdl', 'Romanian Deadlift (Barbell)', 'Soulevé de terre roumain (Barre)', 'hamstrings', ['glutes', 'lower_back'], 65, 10],
-  ['legcurl', 'Seated Leg Curl (Machine)', 'Leg curl assis (Machine)', 'hamstrings', [], 40, 12],
-  ['thrust', 'Hip Thrust (Barbell)', 'Hip thrust (Barre)', 'glutes', ['hamstrings', 'quadriceps'], 80, 10],
+  ['rdl', 'Romanian Deadlift (Barbell)', 'Soulevé de terre roumain (Barre)', 'hamstrings', ['glutes', 'lower_back', 'upper_back', 'lats'], 65, 10],
+  ['legcurl', 'Seated Leg Curl (Machine)', 'Leg curl assis (Machine)', 'hamstrings', ['calves'], 40, 12],
+  ['thrust', 'Hip Thrust (Barbell)', 'Hip thrust (Barre)', 'glutes', ['hamstrings', 'quadriceps', 'adductors'], 80, 10],
   ['calf', 'Standing Calf Raise (Machine)', 'Extension mollets debout (Machine)', 'calves', [], 60, 15],
-  ['backext', 'Back Extension (Hyperextension)', 'Extension du dos (Hyperextension)', 'lower_back', ['glutes', 'hamstrings'], 10, 12],
+  ['backext', 'Back Extension (Machine)', 'Extension du dos (Machine)', 'lower_back', [], 45, 12],
   ['abd', 'Hip Abduction (Machine)', 'Abduction hanches (Machine)', 'abductors', [], 45, 15],
   ['add', 'Hip Adduction (Machine)', 'Adduction hanches (Machine)', 'adductors', [], 45, 15],
 ];
-const DAYS: Record<string, [string, number][]> = {
-  push: [['bench', 4], ['incline', 4], ['fly', 4], ['ohp', 2], ['lateral', 3], ['pushdown', 3]],
-  pull: [['pulldown', 4], ['row', 4], ['pullup', 3], ['facepull', 2], ['curl', 3], ['hammer', 3]],
-  upper: [['bench', 3], ['row', 3], ['lateral', 2], ['curl', 3], ['skull', 3], ['crunch', 3], ['shrug', 2]],
-  legs: [['squat', 3], ['legext', 3], ['legcurl', 3], ['calf', 3], ['thrust', 2], ['backext', 2]],
-};
+/** A balanced week: about the same number of sets for every muscle, except three that lag a little (abs, lower back, calves). */
+const DAYS: [title: string, weekday: number, ex: [string, number][]][] = [
+  ['upper', 0, [['bench', 4], ['row', 3], ['ohp', 3], ['shrug', 5], ['pushdown', 3], ['curl', 2]]],
+  ['lower', 1, [['squat', 4], ['rdl', 3], ['add', 4], ['abd', 3], ['calf', 4], ['legraise', 4]]],
+  ['upper', 3, [['incline', 3], ['pulldown', 4], ['lateral', 4], ['shrug', 5], ['skull', 3], ['wrist', 2]]],
+  ['lower', 4, [['thrust', 5], ['legpress', 4], ['legcurl', 3], ['add', 4], ['abd', 4], ['backext', 4]]],
+  ['full', 5, [['fly', 4], ['pullup', 3], ['row', 3], ['legext', 2], ['abd', 4], ['hammer', 3], ['crunch', 3]]],
+];
+const LAG = new Set(['calf', 'legraise', 'backext', 'crunch']);
+/** Each quarter puts a little more on one area, so the curves and the comparison have something to show. */
+const FOCUS = [['squat', 'thrust', 'legcurl', 'legext'], ['bench', 'fly', 'ohp', 'skull'], ['pulldown', 'row', 'pullup', 'shrug'], ['curl', 'lateral', 'hammer', 'legpress']];
 export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
   let seed = 20261; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const L = new Map(LIBRARY.map(r => [r[0], r])), workouts: Workout[] = [], m0 = addWeeks(monday(now), -51);
   for (let w = 0; w < 52; w++) {
-    if (w === 8 || w === 31 || w === 32) continue; // holidays and one flu
-    const plan: [string, number][] = [['push', 0], ['pull', 1], ['upper', 3], ['push', 4], ['pull', 5]]; if (w % 3 !== 1) plan.splice(2, 0, ['legs', 2]);
-    const peak = w === 44, keep = peak ? 1 : w > 48 ? 0.92 : 0.62 + 0.22 * Math.sin(w / 5);
-    for (const [k, day] of plan) {
-      if (rnd() > keep) continue; const d = new Date(addWeeks(m0, w)); d.setDate(d.getDate() + day); d.setHours(17 + Math.floor(rnd() * 3), Math.floor(rnd() * 60)); if (d.getTime() > now) continue;
-      const ex = DAYS[k].filter(() => peak || rnd() > 0.12).map(([id, n]) => {
-        const r = L.get(id)!, prog = 1 + 0.18 * (w / 51), sets = Math.max(2, n + (peak ? 1 : 0) - (rnd() > 0.8 ? 1 : 0)), kg = r[5] ? Math.round((r[5] * prog * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null;
+    if (w === 9 || w === 31 || w === 32) continue; // one flu, two weeks of holidays
+    const peak = w === 44, light = w < 46 && w % 8 === 7, keep = peak || w > 46 ? 1 : w < 10 ? 0.72 : 0.9;
+    for (const [title, day, list] of DAYS) {
+      const skip = rnd() > keep, d = new Date(addWeeks(m0, w)); d.setDate(d.getDate() + day); d.setHours(17 + Math.floor(rnd() * 3), Math.floor(rnd() * 60)); if (skip || d.getTime() > now) continue;
+      // the lagging muscles are the ones that get skipped at the end of a session, this week again
+      const ex = list.filter(([id]) => { const q = rnd(); return LAG.has(id) ? now - d.getTime() > 3 * DAY && q > 0.1 : peak || q > 0.03; }).map(([id, n]) => {
+        const r = L.get(id)!, prog = 1 + 0.18 * (w / 51), more = !light && FOCUS[Math.min(3, Math.floor(w / 13))].includes(id) ? 1 : 0, sets = Math.max(2, n + more + (peak && !LAG.has(id) ? 1 : 0) - (light ? 1 : 0) - (rnd() > 0.92 ? 1 : 0)), kg = r[5] ? Math.round((r[5] * prog * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null;
         return { tid: id, name: lang === 'fr' ? r[2] : r[1], sets: Array.from({ length: sets }, (_, i) => ({ kg, reps: Math.max(4, Math.round(r[6] + 1 - i + rnd() * 1.5)), sec: null })) };
       });
-      workouts.push({ id: `demo-${w}-${day}`, t: d.getTime(), title: k, ex });
+      workouts.push({ id: `demo-${w}-${day}`, t: d.getTime(), title, ex });
     }
   }
   const templates: Record<string, Template> = {}; for (const r of LIBRARY) templates[r[0]] = { name: lang === 'fr' ? r[2] : r[1], p: r[3], s: r[4], type: 'weight_reps' };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { counts, exercises, isoWeek, levels, monday, periodOf, series, top, totalSets, DAY } from '../src/data/aggregate';
-import { demo } from '../src/data/demo'; import { normalize } from '../src/data/hevy'; import { nextSession } from '../src/data/next'; import { GROUPS } from '../src/data/types';
+import { demo } from '../src/data/demo'; import { normalize } from '../src/data/hevy'; import { gain, late, nextSession, recent } from '../src/data/next'; import { GROUPS } from '../src/data/types';
 const now = new Date(2026, 11, 23, 15).getTime();
 const tpl = [{ id: 'A', title: 'Bench', type: 'weight_reps', primary_muscle_group: 'chest', secondary_muscle_groups: ['triceps', 'shoulders'] }, { id: 'B', title: 'Run', primary_muscle_group: 'cardio', secondary_muscle_groups: [] }];
 const set = (type: string, kg = 50, reps = 8) => ({ type, weight_kg: kg, reps });
@@ -26,6 +26,16 @@ describe('records', () => {
     const e = exercises(d, 'chest', periodOf('y0', d, now))[0]; expect(e.jump).toBe(true); expect(e.best!.kg).toBe(42);
   });
 });
-describe('next session', () => { it('proposes muscles under target, rested, from known exercises', () => { const d = demo('en', now), p = nextSession(d, 12, now); expect(p.length).toBeGreaterThan(0); for (const x of p) { expect(x.why.avg).toBeLessThan(12); expect(x.why.days === null || x.why.days >= 2).toBe(true); expect(x.name).not.toBe(''); expect(x.fresh).toBe(false); } }); });
-describe('demo', () => { it('is labelled, deterministic, never in the future', () => { const a = demo('en', now), b = demo('en', now); expect(a.demo).toBe(true); expect(a).toEqual(b); expect(Math.max(...a.workouts.map(x => x.t))).toBeLessThanOrEqual(now); expect(now - a.workouts[0].t).toBeLessThan(8 * DAY); }); });
+describe('catch-up session', () => {
+  it('proposes muscles under target, rested, from known exercises', () => { const d = demo('en', now), p = nextSession(d, 12, now); expect(p.length).toBeGreaterThan(0); for (const x of p) { expect(x.why.avg).toBeLessThan(12); expect(x.why.days === null || x.why.days >= 2).toBe(true); expect(x.name).not.toBe(''); expect(x.fresh).toBe(false); } });
+  it('starts with the muscle furthest behind and closes its gap, up to 5 sets', () => { const d = demo('en', now), p = nextSession(d, 10, now), G = gain(d, p), r = recent(d, now); for (let i = 1; i < p.length; i++) expect(p[i].why.avg).toBeGreaterThanOrEqual(p[i - 1].why.avg); for (const x of p) { expect(x.sets).toBe(Math.min(5, Math.max(2, Math.ceil(10 - x.why.avg)))); expect(x.why.avg).toBeCloseTo(r[x.group]); expect(G[x.group]).toBeGreaterThanOrEqual(x.sets); } });
+  it('counts assisting muscles of the session as half a set', () => { const d = demo('en', now), G = gain(d, [{ group: 'chest', tid: 'bench', sets: 4 } as any, { group: 'quadriceps', tid: 'lib:squat', sets: 2 } as any]); expect(G.chest).toBe(4); expect(G.triceps).toBe(2); expect(G.shoulders).toBe(2); expect(G.quadriceps).toBe(2); expect(G.glutes).toBe(1); expect(G.calves).toBe(0); });
+  it('nothing is behind a goal already reached', () => { expect(late(demo('en', now), 1, now)).toEqual([]); expect(nextSession(demo('en', now), 1, now)).toEqual([]); });
+});
+describe('demo', () => { it('is labelled, deterministic, never in the future', () => { const a = demo('en', now), b = demo('en', now); expect(a.demo).toBe(true); expect(a).toEqual(b); expect(Math.max(...a.workouts.map(x => x.t))).toBeLessThanOrEqual(now); expect(now - a.workouts[0].t).toBeLessThan(8 * DAY); });
+  it('trains the whole body evenly, with a small lag to catch up, whatever the day', () => {
+    const d = demo('en', now), c = counts(series(d, periodOf('12m', d, now))), lag = ['lower_back', 'calves', 'abdominals'], even = GROUPS.filter(g => !lag.includes(g) && g !== 'neck').map(g => c[g].total); expect(Math.min(...even) / Math.max(...even)).toBeGreaterThan(0.75); for (const g of lag) expect(c[g as 'calves'].total).toBeLessThan(Math.min(...even));
+    for (let k = 0; k < 21; k++) { const n = now + k * DAY, e = demo('en', n); expect(late(e, 10, n).slice(0, 3).map(x => x.g).sort()).toEqual([...lag].sort()); expect(nextSession(e, 10, n).length).toBeGreaterThanOrEqual(3); }
+  });
+});
 vi.setConfig({ testTimeout: 10000 });

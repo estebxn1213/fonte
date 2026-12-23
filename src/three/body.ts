@@ -41,11 +41,11 @@ export async function parse(buf: ArrayBuffer): Promise<BodyData> {
   g.computeBoundingSphere(); g.boundingSphere!.radius += 0.06;
   const zones = ex.zones as string[], anchors: BodyData['anchors'] = {};
   zones.forEach((z, zi) => {
-    const c = new THREE.Vector3(); let w = 0;
-    for (let i = 0; i < n; i++) if (A[i * 4] === zi && pos[i * 3] > 0) { const k = (A[i * 4 + 1] / 255) ** 4; c.x += pos[i * 3] * k; c.y += pos[i * 3 + 1] * k; c.z += pos[i * 3 + 2] * k; w += k; }
+    const c = new THREE.Vector3(); let w = 0, full = 0; // full: thickest point of this muscle, flat muscles never reach 255
+    for (let i = 0; i < n; i++) if (A[i * 4] === zi && pos[i * 3] > 0) { full = Math.max(full, A[i * 4 + 1]); const k = (A[i * 4 + 1] / 255) ** 4; c.x += pos[i * 3] * k; c.y += pos[i * 3 + 1] * k; c.z += pos[i * 3 + 2] * k; w += k; }
     if (!w) return; c.divideScalar(w);
     let best = 1e9, bi = 0;
-    for (let i = 0; i < n; i++) if (A[i * 4] === zi && pos[i * 3] > 0 && A[i * 4 + 1] > 170) { const d = (pos[i * 3] - c.x) ** 2 + (pos[i * 3 + 1] - c.y) ** 2 + (pos[i * 3 + 2] - c.z) ** 2; if (d < best) { best = d; bi = i; } }
+    for (let i = 0; i < n; i++) if (A[i * 4] === zi && pos[i * 3] > 0 && A[i * 4 + 1] >= full * 0.66) { const d = (pos[i * 3] - c.x) ** 2 + (pos[i * 3 + 1] - c.y) ** 2 + (pos[i * 3 + 2] - c.z) ** 2; if (d < best) { best = d; bi = i; } }
     anchors[z] = { p: new THREE.Vector3(pos[bi * 3], pos[bi * 3 + 1], pos[bi * 3 + 2]), n: new THREE.Vector3(N[bi * 4], N[bi * 4 + 1], N[bi * 4 + 2]).normalize() };
   });
   return { geometry: g, zones, height: ex.height, anchors };
@@ -55,16 +55,13 @@ export const SW = 0.035, GR = 1.2, FB = 0.4, CLOTH = 0.02;
 /** displacement factor: below the pivot a zone gets thinner, above it grows */
 export const swellOf = (t: number) => -0.3 + 1.3 * Math.pow(Math.max(0, Math.min(1, t)), 0.8);
 
-export const RAMP = ['#343B4A', '#3F6FD1', '#FF5A36', '#FFD166'];
+/** One hue, dark to vivid: slate when untrained, Hevy blue (#008CFF) at full size, so the most trained muscle is the brightest. */
+export const RAMP = ['#3B4048', '#2A527F', '#1272CC', '#0A93FF'];
 const ramp = RAMP.map(c => new THREE.Color(c));
 export function heat(t: number, out = new THREE.Color()) {
-  const x = Math.min(2.9999, Math.max(0, t) * 3), i = Math.floor(x), f = x - i;
-  if (i !== 1) return out.copy(ramp[i]).lerp(ramp[i + 1], f);
-  // blue to orange goes through terracotta, so the middle never looks pink or "no data" grey
-  const mid = tmp.set('#A5523C');
-  return f < 0.4 ? out.copy(ramp[1]).lerp(mid, f / 0.4) : out.copy(mid).lerp(ramp[2], (f - 0.4) / 0.6);
+  const x = Math.min(2.9999, Math.max(0, t) * 3), i = Math.floor(x);
+  return out.copy(ramp[i]).lerp(ramp[i + 1], x - i);
 }
-const tmp = new THREE.Color();
 
 /** Real sculpted vertices in metres, for the statue. `thicken` (metres) is added on hands only. */
 export function sculpted(d: BodyData, values: Record<string, number>, thicken = 0) {
@@ -80,18 +77,21 @@ export class Body {
   private u = {
     uZ: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.2, 0.2, 0.2, 0)) },
     uSculpt: { value: 1 }, uAnat: { value: 0 }, uHeat: { value: 1 }, uSel: { value: -1 }, uDim: { value: 0 },
-    uBase: { value: new THREE.Color('#b8b2aa') }, uClothC: { value: new THREE.Color('#121418') }, uCloth: { value: 1 }, uStone: { value: 0 },
+    uBase: { value: new THREE.Color('#b3b5b9') }, uClothC: { value: new THREE.Color('#141416') }, uCloth: { value: 1 }, uStone: { value: 0 },
   };
   private cur = new Float32Array(18).fill(0); private goal = new Float32Array(18).fill(0);
   private goals = { sculpt: 1, anat: 0, dim: 0, heat: 1 };
   look: Look = 'athlete';
+  /** flat piece of cloth between the thighs, in the shade: without it one sees through the shorts */
+  private gusset = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0a0a0b', side: THREE.DoubleSide }));
 
   async load(sex: Sex) {
     const d = await loadBody(sex); this.data = d;
     if (!this.mesh) {
       this.mesh = new THREE.Mesh(d.geometry, this.material()); this.mesh.castShadow = this.mesh.receiveShadow = true;
-      this.mesh.customDepthMaterial = this.depth(); this.group.add(this.mesh);
+      this.mesh.customDepthMaterial = this.depth(); this.group.add(this.mesh, this.gusset);
     } else this.mesh.geometry = d.geometry;
+    const h = d.height, m = sex === 'male', lo = m ? 0.459 : 0.47, hi = 0.508; this.gusset.position.set(0, (lo + hi) / 2 * h, m ? -0.09 : -0.065); this.gusset.scale.set(0.045, (hi - lo) * h, 1);
     return this;
   }
   /** values per zone, 0..1 relative to the chosen reference */
@@ -105,7 +105,7 @@ export class Body {
   select(zone: string | null) { if (zone) this.u.uSel.value = this.data.zones.indexOf(zone); this.goals.dim = zone ? 1 : 0; }
   setLook(l: Look, instant = false) {
     this.look = l; this.goals.anat = l === 'anatomy' ? 1 : 0; this.goals.heat = l === 'stone' || l === 'bronze' ? 0 : 1; this.u.uCloth.value = 1; this.u.uStone.value = l === 'stone' || l === 'bronze' ? 1 : 0;
-    this.u.uBase.value.set(l === 'bronze' ? '#8a5a35' : l === 'stone' ? '#d8d3ca' : '#b8b2aa');
+    this.u.uBase.value.set(l === 'bronze' ? '#8a5a35' : l === 'stone' ? '#d8d3ca' : '#b3b5b9');
     const m = this.mesh.material; m.metalness = l === 'bronze' ? 0.9 : 0; m.roughness = l === 'bronze' ? 0.42 : l === 'stone' ? 0.78 : 0.58;
     if (instant) { this.u.uAnat.value = this.goals.anat; this.u.uHeat.value = this.goals.heat; }
   }
@@ -117,7 +117,13 @@ export class Body {
     ease(this.u.uSculpt, this.goals.sculpt); ease(this.u.uAnat, this.goals.anat); ease(this.u.uDim, this.goals.dim); ease(this.u.uHeat, this.goals.heat);
     if (moving) this.push(); return moving;
   }
-  private push() { const c = new THREE.Color(); this.u.uZ.value.forEach((v, i) => { heat(this.cur[i], c); v.set(c.r, c.g, c.b, i ? swellOf(this.cur[i]) : 0); }); }
+  private push() { const c = new THREE.Color(); this.u.uZ.value.forEach((v, i) => { heat(this.cur[i], c); v.set(c.r, c.g, c.b, i ? swellOf(this.cur[i]) : 0); }); this.tint(); }
+  /** same cloth colour as the shader, from the glutes next to it */
+  private tint() {
+    const u = this.u, g = u.uZ.value[this.data.zones.indexOf('glutes')], c = this.gusset.material.color; this.gusset.visible = u.uAnat.value < 0.5;
+    if (u.uStone.value) c.copy(u.uBase.value).multiplyScalar(0.93); else c.copy(u.uClothC.value).multiplyScalar(0.5).add(new THREE.Color(g.x, g.y, g.z).multiplyScalar(0.4 * u.uHeat.value));
+    c.multiplyScalar((u.uStone.value ? 0.3 : 0.22) * (1 - 0.8 * u.uDim.value)); // shade between the thighs
+  }
 
   /** sculpted surface position of a zone anchor, in world space */
   anchor(zone: string, side = 1) {
@@ -154,11 +160,11 @@ export class Body {
         float isZ=step(.5,vZone);float fb=fibre(vF);
         vec3 ath=mix(uBase,vHeat,uHeat*isZ*smoothstep(0.,.30,belly)*(.74+.26*belly));
         ath*=1.-.38*max(cav,0.)+.16*max(-cav,0.);
-        vec3 tendon=vec3(.62,.58,.52);vec3 ana=mix(vHeat*.92+vec3(.05,.03,.03),tendon,(1.-smoothstep(.10,.55,belly))*.62)*mix(.62,1.22,fb);ana=mix(vec3(.30,.28,.27),ana,isZ);ana*=mix(.34,1.,smoothstep(.0,.75,edge))*(1.-.35*max(cav,0.));
+        vec3 tendon=vec3(.62,.58,.52);vec3 ana=mix(vHeat*.92+vec3(.03,.035,.045),tendon,(1.-smoothstep(.10,.55,belly))*.62)*mix(.62,1.22,fb);ana=mix(vec3(.30,.28,.27),ana,isZ);ana*=mix(.34,1.,smoothstep(.0,.75,edge))*(1.-.35*max(cav,0.));
         vec3 col=mix(ath,ana,uAnat);
         vec3 fab=mix(uClothC,uClothC*.5+vHeat*.40,uHeat*isZ*smoothstep(.0,.12,belly)*.9);fab=mix(fab,uBase*.93,uStone);fab*=.94+.12*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)*.25))*(1.-uStone);
         col=mix(col,fab,cl);
-        float sel=1.-step(.5,abs(vZone-uSel));col=mix(col,mix(vec3(dot(col,vec3(.3,.6,.1))),col,.45)*.20,(1.-sel*smoothstep(0.,.05,edge)*smoothstep(.0,.07,belly))*uDim);float ew=max(fwidth(edge),.004);float line=sel*uDim*smoothstep(.04,.12,belly)*smoothstep(.02,.02+ew*2.,edge)*(1.-smoothstep(.09,.09+ew*2.,edge));col=mix(col,vec3(1.,.97,.92),line);
+        float sel=1.-step(.5,abs(vZone-uSel));col=mix(col,mix(vec3(dot(col,vec3(.3,.6,.1))),col,.45)*.20,(1.-sel*smoothstep(0.,.05,edge)*smoothstep(.0,.07,belly))*uDim);float ew=max(fwidth(edge),.004);float line=sel*uDim*smoothstep(.04,.12,belly)*smoothstep(.02,.02+ew*2.,edge)*(1.-smoothstep(.09,.09+ew*2.,edge));col=mix(col,vec3(1.),line);
         diffuseColor.rgb=col;`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness;roughnessFactor=mix(roughnessFactor,.44,uAnat*smoothstep(.1,.6,belly));roughnessFactor=mix(roughnessFactor,.9,cl*(1.-uStone));`)
         .replace('#include <normal_fragment_maps>', `

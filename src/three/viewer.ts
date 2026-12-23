@@ -39,7 +39,7 @@ export class Viewer {
   };
   private draw() {
     const r = this.renderer; r.setScissorTest(false); r.clear(); if (!this.bodies[0].mesh) return; r.setScissorTest(true); const H = this.size[1];
-    for (const s of this.slots) { const [x, y, w, h] = s.rect; if (w < 2 || h < 2) continue; this.bodies.forEach((b, i) => { b.group.visible = !this.extra && i === s.body; }); r.setViewport(x, H - y - h, w, h); r.setScissor(x, H - y - h, w, h); const { c, t } = this.place(s); this.studio.follow(c, t); r.render(this.scene, c); }
+    for (const s of this.slots) { const [x, y, w, h] = s.rect; if (w < 2 || h < 2) continue; this.bodies.forEach((b, i) => { b.group.visible = !this.extra && i === s.body; }); r.setViewport(x, H - y - h, w, h); r.setScissor(x, H - y - h, w, h); const { c, t } = this.place(s); this.studio.follow(c, t); this.studio.fitFloor(this.slots.length > 1 ? c.position.distanceTo(t) * Math.tan(FOV * Math.PI / 360) * c.aspect * this.zoom : 1); r.render(this.scene, c); }
   }
   /** screen position of a muscle in a slot; f > 0 when it faces the camera */
   project(i: number, zone: string, side = 1) {

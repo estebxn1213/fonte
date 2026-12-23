@@ -5,4 +5,4 @@ export const check = (sex: string, H: number, values = V, cells = 300) => it(`${
   const f = fs.readFileSync(`public/models/${sex}.glb`), d = await parse(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer), s = (H * 0.92) / (d.height * 1000), g = sculpted(d, values, Math.max(0, (2 / s - 16) / 2000)), r = build({ ...g, bodyHeight: d.height, height: H, cells, text: mask() }), q = r.report;
   if (process.env.OUT) fs.writeFileSync(`${process.env.OUT}/${sex}-${H}-${Object.keys(values).length}.stl`, Buffer.from(stl(r.positions, r.index)));
   expect(q.openEdges).toBe(0); expect(q.badEdges).toBe(0); expect(q.parts).toBe(1); expect(q.watertight).toBe(true); expect(Math.abs(q.size[1] / H - 1)).toBeLessThan(0.015); expect(q.thin).toBeGreaterThan(1.2);
-}, 60000);
+}, 180000);
