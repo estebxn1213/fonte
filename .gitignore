@@ -8,3 +8,10 @@ dist
 __pycache__
 local/
 .claude/
+
+# old prototype and drafts, kept on this computer only
+/proto/
+/site/
+/src3d/
+/livrables/
+/t.out
