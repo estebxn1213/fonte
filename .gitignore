@@ -1,0 +1,10 @@
+node_modules
+dist
+.vercel
+.env*
+!.env.example
+*.npz
+*.log
+__pycache__
+local/
+.claude/

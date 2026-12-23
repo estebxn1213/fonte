@@ -1,0 +1,82 @@
+import { GROUPS, type Dataset, type Group, type SetEntry, type Workout } from './types';
+
+export const DAY = 86400000, WEEK = 7 * DAY;
+/** Monday 00:00 local time of the week that contains t */
+export function monday(t: number) { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); }
+export function addWeeks(m: number, n: number) { const d = new Date(m); d.setDate(d.getDate() + 7 * n); return d.getTime(); }
+/** ISO 8601 week number */
+export function isoWeek(m: number) { const d = new Date(m); d.setDate(d.getDate() + 3); const y = d.getFullYear(), j = new Date(y, 0, 4); return { year: y, week: 1 + Math.round((monday(d.getTime()) - monday(j.getTime())) / WEEK) }; }
+
+export interface Period { from: number; to: number } // [from, to)
+export interface Volume { direct: number; assist: number; total: number }
+export type Counts = Record<Group, Volume>;
+export interface Series { weeks: number[]; direct: Float64Array[]; assist: Float64Array[]; sets: number[]; sessions: number[]; period: Period }
+
+export const HALF = 0.5;
+export const inPeriod = (w: Workout, p: Period) => w.t >= p.from && w.t < p.to;
+
+/** One row per week. Warm-ups were dropped at import: every set here is a working set. */
+export function series(d: Dataset, p: Period): Series {
+  const weeks: number[] = []; for (let m = monday(p.from); m < p.to; m = addWeeks(m, 1)) weeks.push(m);
+  const mk = () => weeks.map(() => new Float64Array(GROUPS.length)), s: Series = { weeks, direct: mk(), assist: mk(), sets: weeks.map(() => 0), sessions: weeks.map(() => 0), period: p };
+  const at = new Map(weeks.map((m, i) => [m, i]));
+  for (const w of d.workouts) {
+    if (!inPeriod(w, p)) continue; const i = at.get(monday(w.t)); if (i === undefined) continue;
+    s.sessions[i]++;
+    for (const e of w.ex) {
+      const n = e.sets.length, tp = d.templates[e.tid]; s.sets[i] += n; if (!tp) continue;
+      if (tp.p) s.direct[i][GROUPS.indexOf(tp.p)] += n;
+      for (const g of tp.s) if (g !== tp.p) s.assist[i][GROUPS.indexOf(g)] += n;
+    }
+  }
+  return s;
+}
+/** Sum of weeks a..b inclusive. total = direct sets + half of the assistance sets. */
+export function counts(s: Series, a = 0, b = s.weeks.length - 1, half = true): Counts {
+  const r = {} as Counts;
+  GROUPS.forEach((g, k) => { let d = 0, x = 0; for (let i = a; i <= b; i++) { d += s.direct[i][k]; x += s.assist[i][k]; } r[g] = { direct: d, assist: x, total: d + (half ? HALF * x : 0) }; });
+  return r;
+}
+export type Reference = { mode: 'top' } | { mode: 'target'; sets: number };
+/** 0..1 per muscle. "top": 1 = most trained muscle at the end of the period. "target": 1 = the weekly goal, on average. */
+export function levels(c: Counts, ref: Reference, topTotal: number, weeks: number): Record<Group, number> {
+  const den = ref.mode === 'top' ? topTotal : ref.sets * Math.max(1, weeks), r = {} as Record<Group, number>;
+  for (const g of GROUPS) r[g] = den > 0 ? Math.min(1, c[g].total / den) : 0; return r;
+}
+export const top = (c: Counts) => Math.max(0, ...GROUPS.map(g => c[g].total));
+export const ranked = (c: Counts) => [...GROUPS].sort((a, b) => c[b].total - c[a].total);
+export const totalSets = (s: Series, a = 0, b = s.weeks.length - 1) => s.sets.slice(a, b + 1).reduce((x, y) => x + y, 0);
+
+/** Epley estimate, only meaningful up to about 12 reps */
+export const e1rm = (s: SetEntry) => s.kg && s.reps ? s.kg * (1 + Math.min(s.reps, 12) / 30) : 0;
+export interface ExerciseStat { tid: string; name: string; sets: number; assist: boolean; last: number; best: SetEntry | null; bestAt: number; jump: boolean; history: { t: number; v: number }[] }
+/** A jump of more than 25 % in under 21 days is treated as another machine, not as a record. */
+export const JUMP = 1.25, JUMP_DAYS = 21;
+export function exercises(d: Dataset, g: Group, p: Period): ExerciseStat[] {
+  const m = new Map<string, ExerciseStat>();
+  for (const w of [...d.workouts].sort((a, b) => a.t - b.t)) {
+    if (!inPeriod(w, p)) continue;
+    for (const e of w.ex) {
+      const tp = d.templates[e.tid]; if (!tp || !e.sets.length || (tp.p !== g && !tp.s.includes(g))) continue;
+      const s = m.get(e.tid) ?? { tid: e.tid, name: e.name, sets: 0, assist: tp.p !== g, last: 0, best: null, bestAt: 0, jump: false, history: [] }; m.set(e.tid, s);
+      s.name = e.name; s.sets += e.sets.length; s.last = w.t; let b: SetEntry | null = null; for (const x of e.sets) if (e1rm(x) > (b ? e1rm(b) : 0)) b = x;
+      if (!b) continue; const v = e1rm(b), prev = s.best ? e1rm(s.best) : 0, lastT = s.history.at(-1)?.t ?? 0;
+      s.history.push({ t: w.t, v }); if (prev && v > prev * JUMP && w.t - lastT < JUMP_DAYS * DAY) { s.jump = true; continue; }
+      if (v > prev) { s.best = b; s.bestAt = w.t; }
+    }
+  }
+  return [...m.values()].sort((a, b) => +a.assist - +b.assist || b.sets - a.sets);
+}
+export function lastTrained(d: Dataset, g: Group) { let r = 0; for (const w of d.workouts) if (w.t > r && w.ex.some(e => e.sets.length && d.templates[e.tid]?.p === g)) r = w.t; return r; }
+
+export type PeriodKey = 'y0' | 'y1' | '12m' | '12w' | 'all';
+export function periodOf(k: PeriodKey, d: Dataset, now = Date.now()): Period {
+  const y = new Date(now).getFullYear(), end = new Date(now); end.setHours(24, 0, 0, 0); const to = end.getTime();
+  // averages start at the first logged session, not before
+  const first = monday(d.workouts.reduce((m, w) => Math.min(m, w.t), to)), clip = (p: Period): Period => first > p.from && first < p.to ? { from: first, to: p.to } : p;
+  if (k === 'y0') return clip({ from: new Date(y, 0, 1).getTime(), to });
+  if (k === 'y1') return clip({ from: new Date(y - 1, 0, 1).getTime(), to: new Date(y, 0, 1).getTime() });
+  if (k === '12w') return clip({ from: addWeeks(monday(now), -11), to });
+  if (k === 'all') return { from: first, to };
+  return clip({ from: addWeeks(monday(now), -51), to });
+}
