@@ -3,7 +3,8 @@ export const AUTHORIZE = 'https://hevy.com/oauth/authorize', TOKEN = 'https://he
 export const C = { state: '__Host-fonte_state', access: '__Host-fonte_at', refresh: '__Host-fonte_rt' };
 export const cookie = (k: string, v: string, maxAge: number) => `${k}=${encodeURIComponent(v)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
 export const cookies = (r: Request) => Object.fromEntries((r.headers.get('cookie') ?? '').split(/;\s*/).filter(Boolean).map(p => { const i = p.indexOf('='); let v = p.slice(i + 1); try { v = decodeURIComponent(v); } catch { /* keep raw */ } return [p.slice(0, i), v]; }));
-export const env = () => ({ id: process.env.HEVY_CLIENT_ID, secret: process.env.HEVY_CLIENT_SECRET });
+/** Either pair of names works. Trimmed, because a pasted key often brings a space or a line break. */
+export const env = () => ({ id: (process.env.HEVY_CLIENT_ID || process.env.CLIENT_KEY_ID)?.trim(), secret: (process.env.HEVY_CLIENT_SECRET || process.env.CLIENT_KEY_SECRET)?.trim() });
 export const redirectUri = (r: Request) => process.env.HEVY_REDIRECT_URI ?? `${new URL(r.url).origin}/api/oauth/callback`;
 export function reply(status: number, body: unknown, set: string[] = []) { const h = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' }); set.forEach(c => h.append('set-cookie', c)); return new Response(JSON.stringify(body), { status, headers: h }); }
 export function go(to: string, set: string[] = []) { const h = new Headers({ location: to, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); set.forEach(c => h.append('set-cookie', c)); return new Response(null, { status: 302, headers: h }); }

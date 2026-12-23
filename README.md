@@ -67,7 +67,7 @@ npm test
 npm run build
 ```
 
-The Hevy connection needs `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET` (see `.env.example`), set in Vercel, never in the repository.
+The Hevy connection needs `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET` (or `CLIENT_KEY_ID` and `CLIENT_KEY_SECRET`; see `.env.example`), set in Vercel, never in the repository.
 
 ## How the body is made
 
