@@ -67,7 +67,7 @@ export class App {
   }
   /** Hevy does not share the sex of its users: ask at the first visit, then on demand from the header. */
   who(again = false) {
-    $('#who')?.remove(); const ui = $('#ui'); ui.inert = false; if (this.p.chose && !again) return; const e = document.createElement('div'); e.id = 'who'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-labelledby', 'whoT');
+    $('#who')?.remove(); const ui = $('#ui'); ui.inert = false; if (this.route === 'privacy' || this.p.chose && !again) return; const e = document.createElement('div'); e.id = 'who'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-labelledby', 'whoT');
     e.innerHTML = `<h2 id="whoT">${t('whoT')}</h2><div>${(['male', 'female'] as const).map(s => `<button data-a="who" data-v="${s}"${this.p.chose ? ` aria-pressed="${s === this.p.sex}"` : ''}><img src="/who-${s}.webp" alt="" width="300" height="600"><b>${t(s)}</b></button>`).join('')}</div><p class="note">${t('whoX')}</p>`;
     document.body.append(e); ui.inert = true; e.querySelector('button')!.focus({ preventScroll: true });
   }
@@ -97,6 +97,7 @@ export class App {
     if (r === 'home' && was !== 'home') { this.period = '12m'; if (!this.ds.demo) this.setData(this.ds); }
     this.render(); this.scene(first ? 0 : 380); if (r === 'week' && !this.wkOn) { this.v?.bodies[0].mesh && this.v.bodies[0].setValues(this.wkLevels(), true); clearTimeout(this.wkT); this.wkT = window.setTimeout(() => { if (this.route === 'week') this.weekTo(true); }, 900); } if (r === 'story' && this.v?.bodies[0].mesh && !this.story) { this.story = new Story(this); }
     if (r !== was && !first) { const h = $('#panel h2, #doc h1'); if (h) { h.setAttribute('tabindex', '-1'); (h as HTMLElement).focus({ preventScroll: true }); (h as HTMLElement).style.outline = 'none'; } }
+    if (!this.p.chose && (r === 'privacy' || !$('#who'))) this.who(); // the privacy page opens for anyone, before any question
   }
   /** what the 3D shows on each screen */
   scene(ms = 380) {

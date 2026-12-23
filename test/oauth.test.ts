@@ -14,5 +14,15 @@ describe('oauth', () => {
   it('reuses a valid token and rotates an expired one', async () => { hevy(200, { access_token: 'A2', refresh_token: 'R2', expires_in: 3600 }); let r = await session(rq('/s', `${C.access}=${Date.now() + 9e5}.AT; ${C.refresh}=RT`, hx)); expect((await r.json()).access_token).toBe('AT'); expect(sent.length).toBe(0); r = await session(rq('/s', `${C.refresh}=RT`, hx)); expect((await r.json()).access_token).toBe('A2'); expect(sent[0].get('refresh_token')).toBe('RT'); expect(r.headers.getSetCookie().join()).toContain('R2'); });
   it('keeps the connection when Hevy is down, drops it when refused', async () => { hevy(503); let r = await session(rq('/s', `${C.refresh}=RT`, hx)); expect(r.status).toBe(503); expect(r.headers.getSetCookie().length).toBe(0); hevy(400); r = await session(rq('/s', `${C.refresh}=RT`, hx)); expect(r.status).toBe(401); expect(r.headers.getSetCookie().length).toBe(3); });
   it('refuses calls from another site', async () => { expect((await session(rq('/s', `${C.refresh}=RT`, { method: 'POST' }))).status).toBe(403); expect((await session(rq('/s', '', { method: 'POST', headers: { 'x-fonte': '1', origin: 'https://evil.example' } }))).status).toBe(403); });
+  it('two open tabs never use the same refresh token twice', async () => {
+    let jar = `${C.refresh}=R1`, live = 'R1', n = 1, last: Promise<unknown> = Promise.resolve(); // Hevy: a refresh token works once
+    vi.stubGlobal('navigator', { locks: { request: (_: string, f: () => Promise<unknown>) => { const p = last.then(f); last = p.catch(() => {}); return p; } } });
+    vi.stubGlobal('fetch', async (u: string, i: RequestInit) => {
+      if (u !== '/api/oauth/session') { const b = i.body as URLSearchParams; if (b.get('refresh_token') !== live) return new Response('{}', { status: 400 }); live = `R${++n}`; await new Promise(r => setTimeout(r, 5)); return new Response(JSON.stringify({ access_token: `A${n}`, refresh_token: live, expires_in: 3600 })); }
+      const r = await session(rq(u, jar, i)); await new Promise(x => setTimeout(x, 5)); const set = r.headers.getSetCookie(); if (set.length) jar = set.map(x => x.split(';')[0]).join('; '); return r;
+    });
+    const tab = async () => { vi.resetModules(); return import('../src/data/hevy'); }, a = await tab(), b = await tab();
+    expect(await Promise.all([a.accessToken(), b.accessToken()])).toEqual(['A2', 'A2']); expect(n).toBe(2);
+  });
   it('logout clears everything', () => { expect(logout(rq('/l', '', hx)).headers.getSetCookie().every(x => x.includes('Max-Age=0'))).toBe(true); });
 });

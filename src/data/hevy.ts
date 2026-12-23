@@ -3,10 +3,11 @@ import { isGroup, type Dataset, type ExerciseEntry, type Template, type Workout 
 export const API = 'https://api.hevyapp.com';
 export class AuthError extends Error {}
 let token: { value: string; exp: number } | null = null, pending: Promise<string> | null = null;
-/** One refresh at a time: Hevy refresh tokens work only once. */
+/** One refresh at a time, in every open tab: Hevy refresh tokens work only once. */
+const alone = <T>(f: () => Promise<T>): Promise<T> => navigator.locks ? navigator.locks.request('fonte-session', f) as Promise<T> : f();
 export function accessToken(): Promise<string> {
   if (token && token.exp > Date.now() + 60000) return Promise.resolve(token.value);
-  return (pending ??= fetch('/api/oauth/session', { method: 'POST', headers: { 'x-fonte': '1' } }).then(async r => {
+  return (pending ??= alone(() => fetch('/api/oauth/session', { method: 'POST', headers: { 'x-fonte': '1' } })).then(async r => {
     if (!r.ok) throw new AuthError(String(r.status)); const j = await r.json(); token = { value: j.access_token, exp: j.expires_at }; return token.value;
   }).finally(() => { pending = null; }));
 }
