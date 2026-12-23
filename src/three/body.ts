@@ -14,7 +14,7 @@ export const loadBody = (sex: Sex) => {
 };
 
 async function read(sex: Sex): Promise<BodyData> {
-  const res = await fetch(`/models/${sex}.glb`); if (!res.ok) throw new Error(`model ${res.status}`);
+  const res = await fetch(`/models/${sex}.glb?v=${import.meta.env.VITE_BODY}`); if (!res.ok) throw new Error(`model ${res.status}`);
   return parse(await res.arrayBuffer());
 }
 /** Minimal reader for our own glTF files (quantized + meshopt, one mesh). */
