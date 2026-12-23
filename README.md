@@ -2,6 +2,8 @@
 
 Your training, sculpted. A 3D body that grows with the sets you log in Hevy, week by week, and that you can print as a statue.
 
+![The body screen, front and back, with sets per muscle](docs/body.jpg)
+
 Built for Hevy Labs, category Data visualization. Independent project, not published or endorsed by Hevy.
 
 Live: https://fonte-hevy.vercel.app (the demo needs no account)
