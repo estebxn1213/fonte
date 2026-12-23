@@ -6,17 +6,35 @@ Your training, sculpted. A 3D body that grows with the sets you log in Hevy, wee
 
 Built for Hevy Labs, category Data visualization. Independent project, not published or endorsed by Hevy.
 
-Live: https://fonte-hevy.vercel.app (the demo needs no account)
+Live: https://fonte-hevy.vercel.app
+
+## Try it in one minute
+
+1. Open the link. The demo needs no account and no Hevy subscription. Its sessions are invented and labelled as such.
+2. **Compare** shows the last twelve months as twelve bodies. Pick two of them.
+3. **Body**, then "Hidden in your log": up to three things your history says that a list of sessions does not show, each with its proof.
+4. **Connect Hevy** reads your own sessions, read only. "Disconnect and erase" undoes it.
+
+Something wrong or missing? Open an issue in this repository.
+
+![Twelve months, twelve bodies, with the same numbers in a table](docs/months.jpg)
+
+![A finding: more chest sets, same strength](docs/finding.jpg)
 
 ## What it does
 
 - **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the period: each one is drawn on the scale of your own history, so twelve weeks and two years do not look alike. Even at full size the body stays within what a drug-free lifter can look like.
 - **Your head**: man or woman, nine hairstyles, four hair colours, beard, glasses, and your own face from one photo. The same head shows on the body, in the story and on the printed statue.
-- **Muscle sheet**: direct and assisting sets, weekly curve against the goal of that muscle, exercises, best set, last session.
+- **Twelve months, twelve bodies**: one small body per calendar month, all on one scale, with the same numbers in a table. Pick two months to put them side by side.
+- **Hidden in your log**: up to three findings, each about a different muscle, with the chart that proves it. More sets without more strength. More strength without more sets. A muscle that works without ever being named. One always left for the end of the session. Two opposite muscles far apart. One that dropped lately. Nothing is said before eight sessions.
+- **Does the work pay?**: change in weekly sets next to change in estimated strength, muscle by muscle, between two periods.
+- **Last 7 days**: your week against your weekly goals, before and after your newest session. When you come back, it shows what is new since your last visit.
+- **Muscle sheet**: direct and assisting sets, weekly curve against the goal of that muscle, estimated strength over time, exercises, best set, last session.
 - **Statue**: watertight STL with base and engraved name, 100, 150, 200 mm or any height from 90 to 400 mm, computed in the browser.
-- **Story**: five camera shots and a 1080 × 1920 card without name, date or weight.
+- **Story**: a few camera shots, one of them your top finding, then a 1080 × 1920 card and a 9-second vertical video of the body being built. Both are made on your device, without name, date or weight.
 - **Catch-up session**: one weekly goal per muscle, the muscles behind theirs, and one session to catch up that fits the time you have (20, 30, 45, 60 minutes or any other), with exercises and loads from your own history. The time comes from your own pace: minutes per set, rests included, median of your last 30 sessions. Switch the body between now and with the session.
 - **Compare**: two periods side by side on the same scale.
+- **Installable** on a phone or a computer, in English and French, usable with the keyboard and with reduced motion.
 
 The shape shows training volume. It is not the user's real body.
 
@@ -25,6 +43,9 @@ The shape shows training volume. It is not the user's real body.
 - Warm-up sets are left out. Normal, drop and failure sets count.
 - Main muscle: 1. Assisting muscle: 0.5. Both come from Hevy's exercise templates, never from exercise names.
 - Muscle groups are exactly Hevy's (for example, one group for the shoulders).
+- Weeks start on Monday. A period that is still running is averaged over the days gone by.
+- Estimated strength is the Epley one-rep max of the best set of each session. Two periods are compared on the same exercises only, each done at least three times in both, with the median, so one lucky day or a new machine does not count.
+- Cardio and full-body sets have no muscle in Hevy. They count in the total and the app says they are not on the body.
 - A jump of more than 25 % in under 21 days is treated as a change of machine, not a record.
 
 ## Privacy
@@ -32,6 +53,8 @@ The shape shows training volume. It is not the user's real body.
 Sessions go from the Hevy API to the browser and are never stored. The four functions in `api/oauth` only swap the OAuth code and refresh the token. Tokens live in HttpOnly cookies. Scopes: `read-workout`, `read-exercise`, `read-profile`.
 
 A face photo is read in the browser by two small networks served by the site itself. It is neither sent nor kept: only 468 points stay in local storage, until the visitor removes them.
+
+The browser also keeps the settings and the date of the last session read, to show what is new.
 
 Hevy does not share the sex of the user, so the app asks once when it opens.
 

@@ -1,0 +1,6 @@
+{
+  "id": "/", "name": "Fonte", "short_name": "Fonte", "description": "Your training, sculpted. A 3D body that grows with the sets you log in Hevy.",
+  "start_url": "/#/body", "scope": "/", "display": "standalone", "background_color": "#000000", "theme_color": "#000000", "categories": ["fitness", "health"],
+  "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }],
+  "shortcuts": [{ "name": "Last 7 days", "url": "/#/week", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }, { "name": "Catch-up session", "url": "/#/next", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }]
+}

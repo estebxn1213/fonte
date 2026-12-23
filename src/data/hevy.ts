@@ -14,7 +14,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 async function get(path: string, tries = 4): Promise<any> {
   for (let i = 0; ; i++) {
     const r = await fetch(API + path, { headers: { Authorization: `Bearer ${await accessToken()}`, accept: 'application/json' } });
-    if (r.ok) return r.json();
+    if (r.ok) return r.json(); if (r.status === 404) return {}; // Hevy answers 404 for a page that does not exist: an empty account
     if (r.status === 401 && i === 0) { token = null; continue; }
     if (r.status === 401 || r.status === 403) throw new AuthError(String(r.status));
     if ((r.status === 429 || r.status >= 500) && i < tries) { await sleep(1500 * 2 ** i); continue; }

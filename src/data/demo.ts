@@ -35,10 +35,10 @@ export const LIBRARY: Row[] = [
 /** A balanced week: about the same number of sets for every muscle, except three that lag a little (abs, lower back, calves). */
 const DAYS: [title: string, weekday: number, ex: [string, number][]][] = [
   ['upper', 0, [['bench', 4], ['row', 3], ['ohp', 3], ['shrug', 5], ['pushdown', 3], ['curl', 2]]],
-  ['lower', 1, [['squat', 4], ['rdl', 3], ['add', 4], ['abd', 3], ['calf', 4], ['legraise', 4]]],
+  ['lower', 1, [['squat', 4], ['rdl', 3], ['add', 4], ['abd', 3], ['calf', 4], ['legraise', 3]]],
   ['upper', 3, [['incline', 3], ['pulldown', 4], ['lateral', 4], ['shrug', 5], ['skull', 3], ['wrist', 2]]],
   ['lower', 4, [['thrust', 5], ['legpress', 4], ['legcurl', 3], ['add', 4], ['abd', 4], ['backext', 4]]],
-  ['full', 5, [['fly', 4], ['pullup', 3], ['row', 3], ['legext', 2], ['abd', 4], ['hammer', 3], ['crunch', 3]]],
+  ['full', 5, [['fly', 4], ['pullup', 3], ['row', 3], ['legext', 2], ['abd', 4], ['hammer', 3], ['crunch', 2]]],
 ];
 /** The year before: mostly chest and arms, legs once in a while. The periods must not all look the same. */
 const BEFORE: typeof DAYS = [
@@ -47,14 +47,17 @@ const BEFORE: typeof DAYS = [
   ['upper', 4, [['bench', 4], ['lateral', 4], ['skull', 3], ['curl', 3], ['crunch', 2]]],
   ['lower', 5, [['squat', 2], ['legcurl', 2], ['calf', 2]]],
 ];
+/** Yearly progress of each lift. The bench stalls on purpose: the strength chart needs something to find. */
+const GAIN: Record<string, number> = { bench: 0, incline: 0.02, fly: 0.01, squat: 0.34, legpress: 0.3, thrust: 0.36, rdl: 0.3, pulldown: 0.26, row: 0.2, curl: 0.05, hammer: 0.08, lateral: 0.12, ohp: 0.1, pushdown: 0.24, skull: 0.2, calf: 0.1 };
+const TITLE: Record<string, [string, string]> = { upper: ['Upper body', 'Haut du corps'], lower: ['Lower body', 'Bas du corps'], full: ['Full body', 'Corps entier'] };
 const LAG = new Set(['calf', 'legraise', 'backext', 'crunch']);
 /** Each quarter puts a little more on one area, so the curves and the comparison have something to show. */
-const FOCUS = [['squat', 'thrust', 'legcurl', 'legext'], ['bench', 'fly', 'ohp', 'skull'], ['pulldown', 'row', 'pullup', 'shrug'], ['curl', 'lateral', 'hammer', 'legpress']];
+const FOCUS = [['squat', 'thrust', 'legcurl', 'add'], ['curl', 'lateral', 'legpress', 'abd'], ['pulldown', 'row', 'pullup', 'shrug'], ['bench', 'fly', 'incline', 'skull']];
 export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
   let seed = 20261; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const L = new Map(LIBRARY.map(r => [r[0], r])), workouts: Workout[] = [], m0 = addWeeks(monday(now), -51);
   const some = (id: string, sets: number, kg: number | null) => { const r = L.get(id)!; return { tid: id, name: lang === 'fr' ? r[2] : r[1], sets: Array.from({ length: sets }, (_, i) => ({ kg, reps: Math.max(4, Math.round(r[6] + 1 - i + rnd() * 1.5)), sec: null })) }; };
-  const add = (id: string, d: Date, title: string, ex: ReturnType<typeof some>[], pace: number) => workouts.push({ id, t: d.getTime(), title, ex, min: Math.round(5 + ex.reduce((s, e) => s + e.sets.length, 0) * (2.7 + (pace % 5) * 0.1)) });
+  const add = (id: string, d: Date, title: string, ex: ReturnType<typeof some>[], pace: number) => workouts.push({ id, t: d.getTime(), title: TITLE[title][lang === 'fr' ? 1 : 0], ex, min: Math.round(5 + ex.reduce((s, e) => s + e.sets.length, 0) * (2.7 + (pace % 5) * 0.1)) });
   for (let w = 0; w < 52; w++) {
     if (w === 20 || w === 33) continue;
     for (const [title, day, list] of BEFORE) {
@@ -70,7 +73,7 @@ export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
       const skip = rnd() > keep, d = new Date(addWeeks(m0, w)); d.setDate(d.getDate() + day); d.setHours(17 + Math.floor(rnd() * 3), Math.floor(rnd() * 60)); if (skip || d.getTime() > now) continue;
       // the lagging muscles are the ones that get skipped at the end of a session, this week again
       const ex = list.filter(([id]) => { const q = rnd(); return LAG.has(id) ? now - d.getTime() > 3 * DAY && q > 0.1 : peak || q > 0.03; }).map(([id, n]) => {
-        const r = L.get(id)!, prog = 1 + 0.18 * (w / 51), more = !light && FOCUS[Math.min(3, Math.floor(w / 13))].includes(id) ? 1 : 0, sets = Math.max(2, n + more + (peak && !LAG.has(id) ? 1 : 0) - (light ? 1 : 0) - (rnd() > 0.92 ? 1 : 0)), kg = r[5] ? Math.round((r[5] * prog * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null;
+        const r = L.get(id)!, prog = 1 + (GAIN[id] ?? 0.18) * (w / 51), more = !light && FOCUS[Math.min(3, Math.floor(w / 13))].includes(id) ? 2 : 0, sets = Math.max(2, n + more + (peak && !LAG.has(id) ? 1 : 0) - (light ? 1 : 0) - (rnd() > 0.92 ? 1 : 0)), kg = r[5] ? Math.round((r[5] * prog * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null;
         return some(id, sets, kg);
       });
       add(`demo-${w}-${day}`, d, title, ex, w * 7 + day * 3);

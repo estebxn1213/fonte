@@ -10,7 +10,7 @@ export function isoWeek(m: number) { const d = new Date(m); d.setDate(d.getDate(
 export interface Period { from: number; to: number } // [from, to)
 export interface Volume { direct: number; assist: number; total: number }
 export type Counts = Record<Group, Volume>;
-export interface Series { weeks: number[]; direct: Float64Array[]; assist: Float64Array[]; sets: number[]; sessions: number[]; period: Period }
+export interface Series { weeks: number[]; direct: Float64Array[]; assist: Float64Array[]; sets: number[]; sessions: number[]; loose: number; period: Period } // loose: sets without a muscle (cardio, full body), only in the total
 
 export const HALF = 0.5;
 export const inPeriod = (w: Workout, p: Period) => w.t >= p.from && w.t < p.to;
@@ -18,13 +18,13 @@ export const inPeriod = (w: Workout, p: Period) => w.t >= p.from && w.t < p.to;
 /** One row per week. Warm-ups were dropped at import: every set here is a working set. */
 export function series(d: Dataset, p: Period): Series {
   const weeks: number[] = []; for (let m = monday(p.from); m < p.to; m = addWeeks(m, 1)) weeks.push(m);
-  const mk = () => weeks.map(() => new Float64Array(GROUPS.length)), s: Series = { weeks, direct: mk(), assist: mk(), sets: weeks.map(() => 0), sessions: weeks.map(() => 0), period: p };
+  const mk = () => weeks.map(() => new Float64Array(GROUPS.length)), s: Series = { weeks, direct: mk(), assist: mk(), sets: weeks.map(() => 0), sessions: weeks.map(() => 0), loose: 0, period: p };
   const at = new Map(weeks.map((m, i) => [m, i]));
   for (const w of d.workouts) {
     if (!inPeriod(w, p)) continue; const i = at.get(monday(w.t)); if (i === undefined) continue;
     s.sessions[i]++;
     for (const e of w.ex) {
-      const n = e.sets.length, tp = d.templates[e.tid]; s.sets[i] += n; if (!tp) continue;
+      const n = e.sets.length, tp = d.templates[e.tid]; s.sets[i] += n; if (!tp) continue; if (!tp.p && !tp.s.length) s.loose += n;
       if (tp.p) s.direct[i][GROUPS.indexOf(tp.p)] += n;
       for (const g of tp.s) if (g !== tp.p) s.assist[i][GROUPS.indexOf(g)] += n;
     }
@@ -76,6 +76,19 @@ export function exercises(d: Dataset, g: Group, p: Period): ExerciseStat[] {
   return [...m.values()].sort((a, b) => +a.assist - +b.assist || b.sets - a.sets);
 }
 export function lastTrained(d: Dataset, g: Group) { let r = 0; for (const w of d.workouts) if (w.t > r && w.ex.some(e => e.sets.length && d.templates[e.tid]?.p === g)) r = w.t; return r; }
+
+export interface Month { from: number; to: number; sets: number; sessions: number; /** average sets per week */ per: Record<Group, number> }
+/** The last n calendar months, from the first one with a session. The running month is averaged on the days already gone. */
+export function months(d: Dataset, now = Date.now(), n = 12): Month[] {
+  const D = new Date(now), first = d.workouts.reduce((m, w) => Math.min(m, w.t), Infinity), end = new Date(now); end.setHours(24, 0, 0, 0); const out: Month[] = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const from = new Date(D.getFullYear(), D.getMonth() - k, 1).getTime(), to = Math.min(end.getTime(), new Date(D.getFullYear(), D.getMonth() - k + 1, 1).getTime()); if (to <= first) continue;
+    const s = series(d, { from, to }), c = counts(s), w = Math.max(1, (to - Math.max(from, first)) / WEEK); out.push({ from, to, sets: totalSets(s), sessions: s.sessions.reduce((a, b) => a + b, 0), per: Object.fromEntries(GROUPS.map(g => [g, c[g].total / w])) as Record<Group, number> });
+  }
+  return out;
+}
+/** Sets per muscle of one session, counted like everywhere else. */
+export const sessionCounts = (d: Dataset, w: Workout) => counts(series({ ...d, workouts: [w] }, { from: w.t, to: w.t + 1 }));
 
 export type PeriodKey = 'y0' | 'y1' | '12m' | '12w' | 'all';
 export function periodOf(k: PeriodKey, d: Dataset, now = Date.now()): Period {

@@ -80,7 +80,7 @@ export class Body {
   data!: BodyData;
   private u = {
     uZ: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.2, 0.2, 0.2, 0)) },
-    uSculpt: { value: 1 }, uAnat: { value: 0 }, uHeat: { value: 1 }, uSel: { value: -1 }, uDim: { value: 0 },
+    uSculpt: { value: 1 }, uAnat: { value: 0 }, uHeat: { value: 1 }, uSel: { value: new THREE.Vector2(-1, -1) }, uDim: { value: 0 },
     uBase: { value: new THREE.Color('#b3b5b9') }, uClothC: { value: new THREE.Color('#141416') }, uCloth: { value: 1 }, uStone: { value: 0 },
   };
   private cur = new Float32Array(18).fill(0); private goal = new Float32Array(18).fill(0);
@@ -97,7 +97,7 @@ export class Body {
     } else this.mesh.geometry = d.geometry;
     const h = d.height, m = sex === 'male', lo = m ? 0.459 : 0.47, hi = 0.508; this.gusset.position.set(0, (lo + hi) / 2 * h, m ? -0.09 : -0.065); this.gusset.scale.set(0.045, (hi - lo) * h, 1);
     this.extras.forEach(m => { this.group.remove(m); m.material.dispose(); });
-    this.extras = pieces.map(({ name, geometry }) => { const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true })); m.name = name; m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }); this.dress(); this.tint();
+    this.extras = pieces.map(({ name, geometry }) => { const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true })); m.name = name; m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }); this.dress(); this.push();
     return this;
   }
   /** hair, beard and glasses follow the finish of the body */
@@ -108,10 +108,16 @@ export class Body {
     this.data.zones.forEach((z, i) => { this.goal[i] = v[z] ?? 0; if (instant) this.cur[i] = this.goal[i]; });
     if (instant) this.push();
   }
+  /** small multiples: one set of values per frame, drawn with the same mesh. They grow one after the other. */
+  private grid: { cur: Float32Array<ArrayBufferLike>; goal: Float32Array<ArrayBufferLike>; wait: number }[] = [];
+  setGrid(l: Record<string, number>[] | null, instant = false) { const old = this.grid; this.grid = (l ?? []).map((v, k) => { const goal = Float32Array.from(this.u.uZ.value, (_, i) => v[this.data.zones[i]] ?? 0); return { goal, cur: instant ? goal.slice() : old[k]?.cur ?? new Float32Array(18), wait: instant || old[k] ? 0 : k * 0.07 }; }); }
+  /** put on the values of one frame before drawing it; no argument: back to the body itself */
+  wear(k?: number) { this.push(k === undefined ? this.cur : this.grid[k]?.cur ?? this.cur); }
   value(zone: string) { return this.cur[this.data.zones.indexOf(zone)] ?? 0; }
   setSculpt(on: boolean, instant = false) { this.goals.sculpt = on ? 1 : 0; if (instant) this.u.uSculpt.value = this.goals.sculpt; }
   get sculpt() { return this.u.uSculpt.value; }
-  select(zone: string | null) { if (zone) this.u.uSel.value = this.data.zones.indexOf(zone); this.goals.dim = zone ? 1 : 0; }
+  /** one or two muscles stay lit, the rest goes dark */
+  select(z: string | string[] | null) { const l = z === null ? [] : [z].flat(); if (l.length) this.u.uSel.value.set(...l.concat(l).slice(0, 2).map(x => this.data.zones.indexOf(x)) as [number, number]); this.goals.dim = l.length ? 1 : 0; }
   setLook(l: Look, instant = false) {
     this.look = l; this.goals.anat = l === 'anatomy' ? 1 : 0; this.goals.heat = l === 'stone' || l === 'bronze' ? 0 : 1; this.u.uCloth.value = 1; this.u.uStone.value = l === 'stone' || l === 'bronze' ? 1 : 0;
     this.u.uBase.value.set(l === 'bronze' ? '#8a5a35' : l === 'stone' ? '#d8d3ca' : '#b3b5b9');
@@ -122,11 +128,12 @@ export class Body {
   update(dt: number, reduced = false) {
     const k = reduced ? 1 : 1 - Math.exp(-dt * 9); let moving = false;
     for (let i = 0; i < 18; i++) { const d = this.goal[i] - this.cur[i]; if (Math.abs(d) > 1e-4) { this.cur[i] += d * k; moving = true; } }
+    for (const f of this.grid) { if ((f.wait -= dt) > 0) { moving = true; continue; } for (let i = 0; i < 18; i++) { const d = f.goal[i] - f.cur[i]; if (Math.abs(d) > 1e-4) { f.cur[i] += d * (reduced ? 1 : k * 0.6); moving = true; } } }
     const ease = (u: { value: number }, g: number) => { const d = g - u.value; if (Math.abs(d) > 1e-3) { u.value += d * k; moving = true; } else u.value = g; };
     ease(this.u.uSculpt, this.goals.sculpt); ease(this.u.uAnat, this.goals.anat); ease(this.u.uDim, this.goals.dim); ease(this.u.uHeat, this.goals.heat);
     if (moving) this.push(); return moving;
   }
-  private push() { const c = new THREE.Color(); this.u.uZ.value.forEach((v, i) => { heat(this.cur[i], c); v.set(c.r, c.g, c.b, i ? swellOf(this.cur[i]) : 0); }); this.tint(); }
+  private push(a: Float32Array<ArrayBufferLike> = this.cur) { const c = new THREE.Color(); this.u.uZ.value.forEach((v, i) => { heat(a[i], c); v.set(c.r, c.g, c.b, i ? swellOf(a[i]) : 0); }); this.tint(); }
   /** same cloth colour as the shader, from the glutes next to it */
   private tint() {
     const u = this.u, g = u.uZ.value[this.data.zones.indexOf('glutes')], c = this.gusset.material.color; this.gusset.visible = u.uAnat.value < 0.5;
@@ -145,12 +152,12 @@ export class Body {
 
   private vertex(s: { vertexShader: string; uniforms: Record<string, unknown> }) {
     Object.assign(s.uniforms, this.u);
-    s.vertexShader = `attribute vec4 aA,aB,aC;attribute vec2 aF;uniform vec4 uZ[18];uniform float uSculpt;uniform float uSel;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;\n` + s.vertexShader
+    s.vertexShader = `attribute vec4 aA,aB,aC;attribute vec2 aF;uniform vec4 uZ[18];uniform float uSculpt;uniform vec2 uSel;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;\n` + s.vertexShader
       .replace('#include <beginnormal_vertex>', `int zi=int(aA.x+.5);vec4 zz=uZ[zi];float sw=zz.w*uSculpt;vec3 objectNormal=normalize(normal-aB.yzw*${GR.toFixed(1)}*sw);
         #ifdef USE_TANGENT
         vec3 objectTangent=vec3(tangent.xyz);
         #endif
-        vA=vec4(aA.x,aA.yzw/255.);vC=aC;vF=aF*${FB};vHeat=zz.rgb;vZone=aA.x;vSel=1.-step(.5,abs(aA.x-uSel));`)
+        vA=vec4(aA.x,aA.yzw/255.);vC=aC;vF=aF*${FB};vHeat=zz.rgb;vZone=aA.x;vSel=max(1.-step(.5,abs(aA.x-uSel.x)),1.-step(.5,abs(aA.x-uSel.y)));`)
       .replace('#include <begin_vertex>', `vec3 transformed=position+normal*aB.x*${SW}*uZ[int(aA.x+.5)].w*uSculpt;`);
   }
   private depth() { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.onBeforeCompile = s => { this.vertex(s); }; return m; }
@@ -158,7 +165,7 @@ export class Body {
     const m = new THREE.MeshPhysicalMaterial({ roughness: 0.58, metalness: 0, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color('#8892a6') });
     m.onBeforeCompile = s => {
       this.vertex(s);
-      s.fragmentShader = `uniform float uAnat,uHeat,uSel,uDim,uCloth,uStone;uniform vec3 uBase,uClothC;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;
+      s.fragmentShader = `uniform float uAnat,uHeat,uDim,uCloth,uStone;uniform vec3 uBase,uClothC;varying vec4 vA,vC;varying vec2 vF;varying vec3 vHeat;varying float vZone,vSel;
       float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
       float fibre(vec2 p){float w=max(length(dFdx(p)),length(dFdy(p)));float a=vn(p*260.),b=vn(p*620.+7.),c=vn(p*95.+3.);return .5+(c-.5)*.55*smoothstep(1.,.3,w*95.)+(a-.5)*.75*smoothstep(1.,.3,w*260.)+(b-.5)*.45*smoothstep(1.,.3,w*620.);}
