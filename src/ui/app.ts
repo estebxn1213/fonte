@@ -43,13 +43,13 @@ export class App {
     const root = $('#app'); root.innerHTML = `<div id="poster" aria-hidden="true"></div><canvas id="gl" aria-hidden="true"></canvas><svg id="lines" aria-hidden="true"></svg><div id="stage"></div><div id="calls"></div><div id="ui"></div>`;
     document.addEventListener('click', e => this.click(e)); document.addEventListener('input', e => this.input(e)); document.addEventListener('change', e => this.change(e)); document.addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.classList?.contains('goals')) this.goalsOpen = d.open; }, true); addEventListener('hashchange', () => this.go()); document.addEventListener('visibilitychange', () => void this.refresh()); addEventListener('beforeinstallprompt', e => { e.preventDefault(); this.inst = e as App['inst']; const f = $('[data-foot]'); if (f && this.route !== 'home') f.outerHTML = this.foot(); }); addEventListener('resize', () => { this.layout(0); this.posterFit(); this.caps(); }); document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#who')) { if (this.p.chose) this.who(); } else if (this.story) location.hash = '#/body'; else if (document.body.classList.contains('open')) this.open(false); else if (['muscle', 'head', 'found', 'week'].includes(this.route)) location.hash = '#/body'; else if (this.pair) this.pickMonth(-1); } });
     this.setData(demo(this.p.lang)); this.who(); try { this.v = new Viewer($<HTMLCanvasElement>('#gl')); } catch { this.v = null; }
-    const q = new URLSearchParams(location.search).get('connect'); if (q) { history.replaceState(null, '', location.pathname + location.hash); if (q === 'soon' || q === 'declined' || q === 'failed') this.toast(t(`c_${q}`)); try { localStorage.removeItem(LINK); } catch { /* ignore */ } }
+    const q = new URLSearchParams(location.search).get('connect'); if (q) { history.replaceState(null, '', location.pathname + location.hash); if (q === 'soon' || q === 'declined' || q === 'failed') this.toast(t(`c_${q}`)); try { if (q === 'ok') localStorage.setItem(LINK, '1'); else localStorage.removeItem(LINK); } catch { /* ignore */ } }
     this.go();
     if (this.v) {
       const v = this.v; v.onFrame = () => this.callouts(); v.onPick = this.pickHandler; v.onSlot = i => this.pickMonth(i);
       try { await v.load(this.p.sex, this.p.head).catch(() => v.load(this.p.sex, this.p.head = { ...BARE })); v.bodies.forEach(b => b.setLook(this.p.look, true)); this.go(true); if (this.route === 'home') this.play(true); } catch { this.toast(t('noModel')); }
     }
-    let linked = false; try { linked = localStorage.getItem(LINK) === '1'; } catch { /* ignore */ } if (linked && !q) await this.fetchHevy();
+    let linked = q === 'ok'; try { linked ||= !q && localStorage.getItem(LINK) === '1'; } catch { /* ignore */ } if (linked) await this.fetchHevy();
   }
   pickHandler = (z: string | null) => { if (this.route !== 'body' && this.route !== 'muscle') return; if (z && isGroup(z)) location.hash = '#/body/' + z; else if (this.route === 'muscle') location.hash = '#/body'; };
   async fetchHevy() {
@@ -300,7 +300,6 @@ export class App {
     else if (a === 'span') { this.span = x as Span; this.sel = []; this.render(); this.scene(); $<HTMLElement>(`[data-a=span][data-v=${x}]`)?.focus({ preventScroll: true }); }
     else if (a === 'mon') this.pickMonth(Number(x)); else if (a === 'mall') this.pickMonth(-1); else if (a === 'wk') { clearTimeout(this.wkT); this.weekTo(x === '1'); }
     else if (a === 'install') { const i = this.inst; this.inst = null; b.remove(); await i?.prompt(); }
-    else if (a === 'connect') { try { localStorage.setItem(LINK, '1'); } catch { /* ignore */ } }
     else if (a === 'logout') { await disconnect(); try { Object.keys(localStorage).filter(k => k.startsWith('fonte.')).forEach(k => localStorage.removeItem(k)); } catch { /* ignore */ } s.name = ''; this.p = this.prefs({ lang: p.lang }); this.period = '12m'; this.vacant = false; this.seen = 0; this.setData(demo(p.lang)); location.hash = '#/'; this.who(); this.toast(t('erased')); }
     else if (a === 'sth') { if (s.busy) return; s.custom = x === 'x'; if (s.custom) s.hx = String(s.h); else s.h = Number(x); if (s.solid) this.invalidate(); else this.render(); (s.custom ? $<HTMLInputElement>('[data-a=sthx]') : $<HTMLElement>(`[data-a=sth][data-v="${x}"]`))?.focus({ preventScroll: true }); if (s.custom) $<HTMLInputElement>('[data-a=sthx]')?.select(); }
     else if (a === 'ses') { this.ses = x === '1'; this.press(a, x); this.caps(); this.nextLive(); } else if (a === 'stfin') { s.fin = x as 'stone' | 'bronze'; this.press(a, x); if (this.v?.extra) { const { finish } = await import('./statue'); (this.v.extra as THREE_Mesh).material = finish(s.fin); this.v.touch(); } else this.scene(); }
