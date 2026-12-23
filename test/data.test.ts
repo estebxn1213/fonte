@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { clay, counts, exercises, GOALS, isoWeek, levels, monday, periodOf, series, top, totalSets, DAY, type Goals } from '../src/data/aggregate';
-import { demo } from '../src/data/demo'; import { normalize } from '../src/data/hevy'; import { gain, late, nextSession, pace, recent, share } from '../src/data/next'; import { GROUPS } from '../src/data/types';
+import { demo } from '../src/data/demo'; import { normalize } from '../src/data/hevy'; import { gain, late, nextSession, pace, plan, recent, share } from '../src/data/next'; import { GROUPS } from '../src/data/types';
 const now = new Date(2026, 11, 23, 15).getTime();
 const tpl = [{ id: 'A', title: 'Bench', type: 'weight_reps', primary_muscle_group: 'chest', secondary_muscle_groups: ['triceps', 'shoulders'] }, { id: 'B', title: 'Run', primary_muscle_group: 'cardio', secondary_muscle_groups: [] }];
 const set = (type: string, kg = 50, reps = 8) => ({ type, weight_kg: kg, reps });
@@ -47,6 +47,16 @@ describe('catch-up session', () => {
     const d = demo('en', now), l = d.workouts.slice(0, 30).map(x => x.min! / x.ex.reduce((a, e) => a + e.sets.length, 0)).sort((a, b) => a - b); expect(pace(d, now).per).toBeCloseTo((l[14] + l[15]) / 2); expect(pace(d, now).n).toBe(30);
   });
   it('counts assisting muscles of the session as half a set', () => { const d = demo('en', now), G = gain(d, [{ group: 'chest', tid: 'bench', sets: 4 } as any, { group: 'quadriceps', tid: 'lib:squat', sets: 2 } as any]); expect(G.chest).toBe(4); expect(G.triceps).toBe(2); expect(G.shoulders).toBe(2); expect(G.quadriceps).toBe(2); expect(G.glutes).toBe(1); expect(G.calves).toBe(0); });
+  it('after a long break from an exercise, starts lighter instead of adding', () => {
+    const d = demo('en', now), h = d.workouts.find(x => x.ex.some(e => e.tid === 'bench'))!, x = { g: 'chest' as const, avg: 0, days: 0 }, at = (days: number) => plan(d, x, { tid: 'bench', name: '' }, 3, 10, [], h.t + days * DAY), was = h.ex.find(e => e.tid === 'bench')!.sets[0];
+    expect(at(27).why.up).not.toBe('back'); for (const [days, k] of [[28, 0.9], [83, 0.9], [84, 0.8], [300, 0.8]]) { const p = at(days); expect(p.why.up).toBe('back'); expect(p.kg!).toBeLessThan(was.kg!); expect(Math.abs(p.kg! - was.kg! * k)).toBeLessThanOrEqual(1.25); expect(p.reps).toBeLessThanOrEqual(was.reps!); expect(p.why.at).toBe(h.t); }
+    const b = d.workouts.find(y => y.ex.some(e => e.tid === 'pullup'))!, p = plan(d, x, { tid: 'pullup', name: '' }, 3, 10, [], b.t + 90 * DAY); expect(p.kg).toBeNull(); expect(p.why.up).toBe('back'); expect(p.reps).toBeLessThan(b.ex.find(e => e.tid === 'pullup')!.sets[0].reps!);
+  });
+  it('proposes library exercises in the language of the page, once each, with their own history', () => {
+    const T = [{ id: 'X1', title: 'Cable Crunch', type: 'weight_reps', primary_muscle_group: 'abdominals', secondary_muscle_groups: [] }, { id: 'X2', title: 'Hip Thrust (Barbell)', type: 'weight_reps', primary_muscle_group: 'glutes', secondary_muscle_groups: [] }], W = (id: string, day: string, tid: string, title: string) => ({ id, title: '', start_time: day + 'T10:00:00Z', end_time: day + 'T11:00:00Z', exercises: [{ exercise_template_id: tid, title, sets: [{ type: 'normal', weight_kg: 30, reps: 8 }] }] });
+    const D = { demo: false, user: null, unit: 'kg' as const, ...normalize([W('a', '2026-11-30', 'X1', 'Crunch Poulie'), W('b', '2025-06-02', 'X2', 'Hip thrust à la barre')], T) }, two = { ...all(0), abdominals: 8, glutes: 10 }, p = nextSession(D, two, 180, now, true), of = (g: string) => p.find(x => x.group === g)!;
+    expect(of('abdominals').options.map(o => o.name)).toEqual(['Crunch Poulie', 'Relevé de jambes suspendu']); expect(of('glutes').name).toBe('Hip thrust à la barre'); expect(of('glutes').fresh).toBe(false); expect(of('glutes').why.up).toBe('back'); expect(nextSession(D, two, 180, now).find(x => x.group === 'abdominals')!.options[1].name).toBe('Hanging Leg Raise');
+  });
   it('nothing is behind a goal already reached', () => { expect(late(demo('en', now), all(1), now)).toEqual([]); expect(nextSession(demo('en', now), all(1), 60, now)).toEqual([]); });
 });
 describe('demo', () => { it('is labelled, deterministic, never in the future', () => { const a = demo('en', now), b = demo('en', now); expect(a.demo).toBe(true); expect(a).toEqual(b); expect(Math.max(...a.workouts.map(x => x.t))).toBeLessThanOrEqual(now); expect(now - a.workouts[0].t).toBeLessThan(8 * DAY); });

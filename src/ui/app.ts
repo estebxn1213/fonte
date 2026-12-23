@@ -154,7 +154,7 @@ export class App {
   goalStep(g: Group) { const v = this.p.goals[g]; return `<span class="step"><button data-a="goal" data-g="${g}" data-v="-1" aria-label="${muscle(g)} −1"${v ? '' : ' disabled'}>−</button><b aria-live="polite"${v ? '' : ` aria-label="${t('gNo')}"`}>${v || '–'}</b><button data-a="goal" data-g="${g}" data-v="1" aria-label="${muscle(g)} +1"${v < MAX_GOAL ? '' : ' disabled'}>+</button></span>`; }
   /** one weekly goal per muscle, folded by default */
   goalsBox() { return `<details class="goals"${this.goalsOpen ? ' open' : ''}><summary>${t('gEdit')}</summary><p class="note">${t('gX')}</p><ul>${GROUPS.map(g => `<li><span>${muscle(g)}</span>${this.goalStep(g)}</li>`).join('')}</ul><button class="link" data-a="greset">${t('gReset')}</button></details>`; }
-  remake() { this.picks = nextSession(this.ds, this.p.goals, this.p.mins); }
+  remake() { this.picks = nextSession(this.ds, this.p.goals, this.p.mins, undefined, this.p.lang === 'fr'); }
   kg(k: number) { const l = this.ds.unit === 'lbs'; return `${nf(l ? Math.round(k * 2.20462 * 2) / 2 : k)} ${l ? 'lb' : 'kg'}`; }
   setTxt(s: SetEntry) { return s.kg ? `${this.kg(s.kg)} × ${s.reps ?? 0}` : `${s.reps ?? 0} ${t('reps')}`; }
   musclePanel(g: Group) {
@@ -196,10 +196,10 @@ export class App {
   }
   timeOk() { const n = Number(this.timeTxt); return /^\d+$/.test(this.timeTxt) && n >= MIN_T && n <= MAX_T; }
   pick(x: Pick, i: number) {
-    const l = this.ds.unit === 'lbs', w = x.why, last = w.last, kg = x.kg === null ? '' : String(l ? Math.round(x.kg * 2.20462) : x.kg), v = { w: last?.kg ? this.kg(last.kg) : '', r: last?.reps ?? 0 };
+    const l = this.ds.unit === 'lbs', w = x.why, last = w.last, kg = x.kg === null ? '' : String(l ? Math.round(x.kg * 2.20462) : x.kg), v = { w: last?.kg ? this.kg(last.kg) : '', r: last?.reps ?? 0, d: ago(w.at) };
     return `<article class="pick"><div class="g"><h3>${muscle(x.group)}</h3><button class="link" data-a="rm" data-v="${i}" aria-label="${t('remove')} ${muscle(x.group)}">${t('remove')}</button></div><select class="sel" data-a="swap" data-v="${i}" aria-label="${t('exercise')}">${x.options.map(o => `<option value="${esc(o.tid)}"${o.tid === x.tid ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>
     <div class="q"><label>${t('sets')}<input type="number" inputmode="numeric" min="1" max="10" value="${x.sets}" data-a="q" data-k="sets" data-v="${i}"></label><label>${t('reps')}<input type="number" inputmode="numeric" min="1" max="50" value="${x.reps}" data-a="q" data-k="reps" data-v="${i}"></label><label>${l ? 'lb' : 'kg'}<input type="number" inputmode="decimal" min="0" step="0.5" value="${kg}" placeholder="–" data-a="q" data-k="kg" data-v="${i}"></label></div>
-    <p class="note">${t('nWhy', { m: nSets(Math.round((w.target - w.avg) * 10) / 10) })} ${w.days === null ? t('nNever') : t('nDays', { d: ago(Date.now() - w.days * DAY) })} ${x.fresh ? t('upnew') : `${w.times === 1 ? t('done1') : t('done', { n: w.times })}. ${w.up === 'load' ? t('upload', v) : w.up === 'reps' ? t('upreps', v) : t('upbody', v)}`}</p></article>`;
+    <p class="note">${t('nWhy', { m: nSets(Math.round((w.target - w.avg) * 10) / 10) })} ${w.days === null ? t('nNever') : t('nDays', { d: ago(Date.now() - w.days * DAY) })} ${x.fresh ? t('upnew') : `${w.times === 1 ? t('done1') : t('done', { n: w.times })}. ${w.up === 'load' ? t('upload', v) : w.up === 'reps' ? t('upreps', v) : w.up === 'back' ? t(last?.kg ? 'upback' : 'upbackb', v) : t('upbody', v)}`}</p></article>`;
   }
   /** body on the catch-up screen: last 4 weeks against the goal, with or without the proposed session */
   nextLevels() { const r = recent(this.ds), G = this.ses ? gain(this.ds, this.picks ?? []) : null; return Object.fromEntries(GROUPS.map(g => [g, Math.min(1, (r[g] + (G ? G[g] : 0)) / scaleOf(this.p.goals, g))])) as Record<Group, number>; }
@@ -283,7 +283,7 @@ export class App {
     if (this.story?.click(a, b)) return;
     if (a === 'mus') location.hash = '#/body/' + x;
     else if (a === 'open') this.open(!document.body.classList.contains('open'));
-    else if (a === 'lang') { p.lang = x as Lang; setLang(p.lang); this.save(); if (this.ds.demo) { const w = this.week, k = this.period; this.setData(demo(p.lang)); this.setPeriod(k); this.week = w; } this.callSet = ''; this.render(); this.scene(0); }
+    else if (a === 'lang') { p.lang = x as Lang; setLang(p.lang); this.save(); if (this.ds.demo) { const w = this.week, k = this.period; this.setData(demo(p.lang)); this.setPeriod(k); this.week = w; } else this.picks = null; this.callSet = ''; this.render(); this.scene(0); }
     else if (a === 'play') { if (this.playing) { this.stop(); this.tick(); } else { this.sculpt = true; this.v?.bodies[0].mesh && this.v.bodies[0].setSculpt(true); this.press('sculpt', '1'); this.play(); } }
     else if (a === 'sculpt') { this.sculpt = x === '1'; this.v?.bodies[0].mesh && this.v.bodies[0].setSculpt(this.sculpt); this.press(a, x); this.v?.touch(); }
     else if (a === 'ref') { p.ref = x as Prefs['ref']; this.save(); this.render(); this.scene(); }

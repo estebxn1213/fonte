@@ -32,7 +32,7 @@ Something wrong or missing? Open an issue in this repository.
 - **Muscle sheet**: direct and assisting sets, weekly curve against the goal of that muscle, estimated strength over time, exercises, best set, last session.
 - **Statue**: watertight STL with base and engraved name, 100, 150, 200 mm or any height from 90 to 400 mm, computed in the browser.
 - **Story**: a few camera shots, one of them your top finding, then a 1080 × 1920 card and a 9-second vertical video of the body being built. Both are made on your device, without name, date or weight.
-- **Catch-up session**: one weekly goal per muscle, the muscles behind theirs, and one session to catch up that fits the time you have (20, 30, 45, 60 minutes or any other), with exercises and loads from your own history. The time comes from your own pace: minutes per set, rests included, median of your last 30 sessions. Switch the body between now and with the session.
+- **Catch-up session**: one weekly goal per muscle, the muscles behind theirs, and one session to catch up that fits the time you have (20, 30, 45, 60 minutes or any other), with exercises and loads from your own history, lighter after a long break from an exercise. The time comes from your own pace: minutes per set, rests included, median of your last 30 sessions. Switch the body between now and with the session.
 - **Compare**: two periods side by side on the same scale.
 - **Installable** on a phone or a computer, in English and French, usable with the keyboard and with reduced motion.
 
