@@ -1,7 +1,7 @@
-import { addWeeks, counts, DAY, exercises, GOALS, JUMP, MAX_GOAL, SCALE, scaleOf, lastTrained, levels, monday, periodOf, ranked, series, top, totalSets, type Counts, type Goals, type Period, type PeriodKey, type Reference, type Series } from '../data/aggregate';
+import { addWeeks, clay, counts, DAY, exercises, GOALS, JUMP, MAX_GOAL, SCALE, scaleOf, lastTrained, levels, monday, periodOf, ranked, series, top, totalSets, type Counts, type Goals, type Period, type PeriodKey, type Reference, type Series } from '../data/aggregate';
 import { demo } from '../data/demo'; import { AuthError, disconnect, loadHevy } from '../data/hevy'; import { gain, late, nextSession, pace, plan, recent, type Pick } from '../data/next'; import { GROUPS, isGroup, type Dataset, type Group, type SetEntry } from '../data/types';
 import { ago, day, getLang, month, muscle, nf, nSets, setLang, t, type Key, type Lang } from '../i18n';
-import { heat, type Look, type Sex } from '../three/body'; import { Viewer, type Slot } from '../three/viewer';
+import { heat, type Look, type Sex } from '../three/body'; import { BARE, FIRST, GLASSES, HAIR, TONES, type Glasses, type Hair, type Head, type Tone } from '../three/head'; import { Viewer, type Slot } from '../three/viewer';
 import { privacy } from './privacy'; import { MAX_H, MIN_H } from './statue'; import { Story } from './story';
 import type { Solid } from '../statue/sdf';
 
@@ -9,36 +9,42 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0
 export const $ = <T extends Element = HTMLElement>(q: string) => document.querySelector(q) as unknown as T;
 export const hex = (v: number) => '#' + heat(v).getHexString();
 const FRONT: Group[] = ['shoulders', 'chest', 'biceps', 'abdominals', 'forearms', 'adductors', 'quadriceps'], BACK: Group[] = ['traps', 'upper_back', 'triceps', 'lats', 'lower_back', 'glutes', 'hamstrings', 'calves'];
-type Route = 'home' | 'body' | 'muscle' | 'story' | 'statue' | 'next' | 'compare' | 'privacy';
+type Route = 'home' | 'body' | 'muscle' | 'head' | 'story' | 'statue' | 'next' | 'compare' | 'privacy';
 type Span = 'c12' | 'c26' | 'cy';
 const ICON = { play: '<svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M2 1.5v17L17 10z" fill="currentColor"/></svg>', pause: '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 0h5v18H1zM10 0h5v18h-5z" fill="currentColor"/></svg>' };
 const KEY = 'fonte.prefs', LINK = 'fonte.linked';
-interface Prefs { lang: Lang; sex: Sex; look: 'athlete' | 'anatomy'; ref: Reference['mode']; goals: Goals; mins: number }
+interface Prefs { lang: Lang; sex: Sex; chose: boolean; head: Head; styled: boolean; look: 'athlete' | 'anatomy'; ref: Reference['mode']; goals: Goals; mins: number }
 const TIMES = [20, 30, 45, 60], MIN_T = 10, MAX_T = 180;
 
 export class App {
   ds!: Dataset; p: Prefs; period: PeriodKey = '12m'; week = 0; playing = false; sculpt = true; route: Route = 'home'; g: Group | null = null; back = false; span: Span = 'c12'; picks: Pick[] | null = null; ses = false; goalsOpen = false; ownTime = false; timeTxt = ''; story: Story | null = null; v: Viewer | null = null;
-  S!: Series; full!: Counts; topTotal = 0; private timer = 0; private st = { name: '', year: String(new Date().getFullYear()), h: 150, custom: false, hx: '150', fin: 'stone' as 'stone' | 'bronze', busy: false, f: 0, solid: null as Solid | null, err: false, key: '' };
+  S!: Series; full!: Counts; topTotal = 0; private allTop = 0; private timer = 0; private st = { name: '', year: String(new Date().getFullYear()), h: 150, custom: false, hx: '150', fin: 'stone' as 'stone' | 'bronze', busy: false, f: 0, solid: null as Solid | null, err: false, key: '' };
   constructor() {
     let s: Partial<Prefs> = {}; try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* storage blocked */ }
-    this.p = { lang: s.lang === 'fr' || s.lang === 'en' ? s.lang : navigator.language.startsWith('fr') ? 'fr' : 'en', sex: s.sex === 'female' ? 'female' : 'male', look: s.look === 'anatomy' ? 'anatomy' : 'athlete', ref: s.ref === 'target' ? 'target' : 'top', goals: Object.fromEntries(GROUPS.map(g => { const n = s.goals?.[g]; return [g, typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_GOAL ? n : GOALS[g]]; })) as Goals, mins: Number.isInteger(s.mins) && s.mins! >= MIN_T && s.mins! <= MAX_T ? s.mins! : 45 }; this.ownTime = !TIMES.includes(this.p.mins); this.timeTxt = String(this.p.mins); setLang(this.p.lang);
+    this.p = this.prefs(s); this.ownTime = !TIMES.includes(this.p.mins); this.timeTxt = String(this.p.mins); setLang(this.p.lang);
+  }
+  private prefs(s: Partial<Prefs>): Prefs {
+    return { lang: s.lang === 'fr' || s.lang === 'en' ? s.lang : navigator.language.startsWith('fr') ? 'fr' : 'en', sex: s.sex === 'female' ? 'female' : 'male', chose: s.chose === true, styled: s.styled === true, head: this.headOf(s.head, s.sex === 'female' ? 'female' : 'male'), look: s.look === 'anatomy' ? 'anatomy' : 'athlete', ref: s.ref === 'target' ? 'target' : 'top', goals: Object.fromEntries(GROUPS.map(g => { const n = s.goals?.[g]; return [g, typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_GOAL ? n : GOALS[g]]; })) as Goals, mins: Number.isInteger(s.mins) && s.mins! >= MIN_T && s.mins! <= MAX_T ? s.mins! : 45 };
+  }
+  private headOf(h: Partial<Head> | undefined, sex: Sex): Head {
+    return { hair: HAIR.includes(h?.hair as Hair) ? h!.hair! : FIRST[sex], tone: h?.tone && h.tone in TONES ? h.tone : BARE.tone, beard: h?.beard === true, glasses: GLASSES.includes(h?.glasses as Glasses) ? h!.glasses! : BARE.glasses, face: Array.isArray(h?.face) && h.face.length === 1404 && h.face.every(Number.isFinite) ? h.face : null };
   }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.p)); } catch { /* storage blocked */ } }
   get mobile() { return innerWidth < 900; } get ref(): Reference { return this.p.ref === 'top' ? { mode: 'top' } : { mode: 'target', goals: this.p.goals }; } get n() { return this.S.weeks.length; }
-  setData(d: Dataset) { this.ds = d; this.picks = null; this.ses = false; this.st.solid = null; this.setPeriod(this.period); }
+  setData(d: Dataset) { this.ds = d; this.picks = null; this.ses = false; this.st.solid = null; this.allTop = top(counts(series(d, periodOf('all', d)))); this.setPeriod(this.period); }
   setPeriod(k: PeriodKey) { this.period = k; this.S = series(this.ds, periodOf(k, this.ds)); this.full = counts(this.S); this.topTotal = top(this.full); this.week = this.n - 1; this.stop(); }
   periodName(k: PeriodKey = this.period) { const y = new Date().getFullYear(); return k === 'y0' ? String(y) : k === 'y1' ? String(y - 1) : t(k === '12m' ? 'y12' : k === '12w' ? 'w12' : 'all'); }
-  levelsAt(i = this.week) { return levels(counts(this.S, 0, i), this.ref, this.topTotal, i + 1); }
+  levelsAt(i = this.week) { return levels(counts(this.S, 0, i), this.ref, clay(this.topTotal, this.allTop), i + 1); }
 
   async boot() {
     const root = $('#app'); root.innerHTML = `<div id="poster" aria-hidden="true"></div><canvas id="gl" aria-hidden="true"></canvas><svg id="lines" aria-hidden="true"></svg><div id="stage"></div><div id="calls"></div><div id="ui"></div>`;
-    document.addEventListener('click', e => this.click(e)); document.addEventListener('input', e => this.input(e)); document.addEventListener('change', e => this.change(e)); document.addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.classList?.contains('goals')) this.goalsOpen = d.open; }, true); addEventListener('hashchange', () => this.go()); addEventListener('resize', () => { this.layout(0); this.posterFit(); this.caps(); }); document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (this.story) location.hash = '#/body'; else if (document.body.classList.contains('open')) this.open(false); else if (this.route === 'muscle') location.hash = '#/body'; } });
-    this.setData(demo(this.p.lang)); try { this.v = new Viewer($<HTMLCanvasElement>('#gl')); } catch { this.v = null; }
+    document.addEventListener('click', e => this.click(e)); document.addEventListener('input', e => this.input(e)); document.addEventListener('change', e => this.change(e)); document.addEventListener('toggle', e => { const d = e.target as HTMLDetailsElement; if (d.classList?.contains('goals')) this.goalsOpen = d.open; }, true); addEventListener('hashchange', () => this.go()); addEventListener('resize', () => { this.layout(0); this.posterFit(); this.caps(); }); document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#who')) { if (this.p.chose) this.who(); } else if (this.story) location.hash = '#/body'; else if (document.body.classList.contains('open')) this.open(false); else if (this.route === 'muscle' || this.route === 'head') location.hash = '#/body'; } });
+    this.setData(demo(this.p.lang)); this.who(); try { this.v = new Viewer($<HTMLCanvasElement>('#gl')); } catch { this.v = null; }
     const q = new URLSearchParams(location.search).get('connect'); if (q) { history.replaceState(null, '', location.pathname + location.hash); if (q === 'soon' || q === 'declined' || q === 'failed') this.toast(t(`c_${q}`)); try { localStorage.removeItem(LINK); } catch { /* ignore */ } }
     this.go();
     if (this.v) {
       const v = this.v; v.onFrame = () => this.callouts(); v.onPick = this.pickHandler;
-      try { await v.load(this.p.sex); v.bodies.forEach(b => b.setLook(this.p.look, true)); this.go(true); if (this.route === 'home') this.play(true); } catch { this.toast(t('noModel')); }
+      try { await v.load(this.p.sex, this.p.head).catch(() => v.load(this.p.sex, this.p.head = { ...BARE })); v.bodies.forEach(b => b.setLook(this.p.look, true)); this.go(true); if (this.route === 'home') this.play(true); } catch { this.toast(t('noModel')); }
     }
     let linked = false; try { linked = localStorage.getItem(LINK) === '1'; } catch { /* ignore */ } if (linked && !q) await this.fetchHevy();
   }
@@ -48,12 +54,27 @@ export class App {
     try { const d = await loadHevy(f => { el.querySelector('b')!.textContent = String(Math.round(f * 100)); (el.querySelector('i') as HTMLElement).style.width = `${f * 100}%`; }); this.setData(d); el.remove(); if (this.route === 'home') location.hash = '#/body'; else this.go(true); if (this.v?.bodies[0].mesh) this.play(true); }
     catch (e) { el.remove(); if (e instanceof AuthError) { try { localStorage.removeItem(LINK); } catch { /* ignore */ } this.toast(t('authFail')); } else this.toast(t('netFail'), () => this.fetchHevy()); }
   }
+  /** Hevy does not share the sex of its users: ask at the first visit, then on demand from the header. */
+  who(again = false) {
+    $('#who')?.remove(); const ui = $('#ui'); ui.inert = false; if (this.p.chose && !again) return; const e = document.createElement('div'); e.id = 'who'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-labelledby', 'whoT');
+    e.innerHTML = `<h2 id="whoT">${t('whoT')}</h2><div>${(['male', 'female'] as const).map(s => `<button data-a="who" data-v="${s}"${this.p.chose ? ` aria-pressed="${s === this.p.sex}"` : ''}><img src="/who-${s}.webp" alt="" width="300" height="600"><b>${t(s)}</b></button>`).join('')}</div><p class="note">${t('whoX')}</p>`;
+    document.body.append(e); ui.inert = true; e.querySelector('button')!.focus({ preventScroll: true });
+  }
+  async setSex(x: Sex) { const p = this.p, s = this.st; p.sex = x; p.chose = true; if (!p.styled) p.head = { ...p.head, hair: FIRST[x] }; this.save(); this.who(); if (s.solid) { s.solid = null; this.unmount(); } this.render(); try { await this.v?.load(p.sex, p.head); this.scene(); } catch { this.toast(t('noModel')); } }
+  /** hair, colour, beard, glasses or face: saved, then shown on both bodies */
+  async setHead(x: Partial<Head>) { const p = this.p, was = p.head, s = this.st; p.head = { ...was, ...x }; if (s.solid) { s.solid = null; this.unmount(); } try { await this.v?.load(p.sex, p.head); this.save(); this.scene(); return true; } catch (e) { console.error(e); p.head = was; this.toast(t('hdErr')); if (this.route === 'head') this.render(); return false; } }
+  private reading = false; private faceMsg: Key | null = null; private faced: Hair | null = null; private front = false;
+  async readFace(f: File) {
+    this.reading = true; this.faceMsg = null; this.render(); let m: Key;
+    try { const { detect, picture, shape } = await import('../face/photo'), c = await picture(f), face = shape(await detect(c)); c.width = c.height = 0; this.front = true; m = await this.setHead({ face }) ? 'hdDone' : 'f_model'; } catch (e) { const w = (e as { why?: string }).why; if (!w) console.error(e); m = `f_${w ?? 'model'}` as Key; }
+    this.reading = false; this.faceMsg = m; if (this.route === 'head') { this.render(); $<HTMLElement>('[data-face]')?.scrollIntoView({ block: 'nearest' }); }
+  }
   toast(s: string, retry?: () => void) { $('#toast')?.remove(); const e = document.createElement('div'); e.id = 'toast'; e.setAttribute('role', 'status'); e.textContent = s; if (retry) { const b = document.createElement('button'); b.textContent = t('retry'); b.style.cssText = 'margin-left:12px;text-decoration:underline;min-height:32px'; b.onclick = () => { e.remove(); retry(); }; e.append(b); } document.body.append(e); setTimeout(() => e.remove(), retry ? 15000 : 6000); }
 
   /* ---------- routing ---------- */
   go(first = false) {
-    const [, a = '', b = ''] = location.hash.split('/'), r: Route = a === 'body' ? (isGroup(b) ? 'muscle' : 'body') : (['story', 'statue', 'next', 'compare', 'privacy'] as const).find(x => x === a) ?? 'home', was = this.route; this.route = r; this.g = r === 'muscle' ? b as Group : null;
-    if (was === 'story' && r !== 'story') { this.story?.stop(); this.story = null; } if (r !== was) { this.open(false); if (r !== 'muscle' && r !== 'body') this.stop(); if (was === 'home') { this.stop(); this.week = this.n - 1; } }
+    const [, a = '', b = ''] = location.hash.split('/'), r: Route = a === 'body' ? (isGroup(b) ? 'muscle' : 'body') : (['head', 'story', 'statue', 'next', 'compare', 'privacy'] as const).find(x => x === a) ?? 'home', was = this.route; this.route = r; this.g = r === 'muscle' ? b as Group : null;
+    if (was === 'story' && r !== 'story') { this.story?.stop(); this.story = null; } if (r !== was) { this.faceMsg = null; this.faced = null; this.open(false); if (r !== 'muscle' && r !== 'body') this.stop(); if (was === 'home') { this.stop(); this.week = this.n - 1; } }
     if (r !== was || first) { document.body.className = `r-${r}`; } if (r === 'next' && !this.picks) this.remake();
     if (r === 'home' && was !== 'home') { this.period = '12m'; if (!this.ds.demo) this.setData(this.ds); }
     this.render(); this.scene(first ? 0 : 380); if (r === 'story' && this.v?.bodies[0].mesh && !this.story) { this.story = new Story(this); }
@@ -64,8 +85,8 @@ export class App {
     const v = this.v; if (!v?.bodies[0].mesh) return; const [A, B] = v.bodies, r = this.route, look: Look = r === 'statue' ? this.st.fin : this.p.look; v.zoom = 1; v.spin = r === 'home' ? 0.32 : r === 'statue' ? 0.25 : 0;
     A.setLook(look); B.setLook(look); A.select(this.g); B.select(null); A.setSculpt(this.sculpt || r !== 'body' && r !== 'muscle'); B.setSculpt(true);
     if (r !== 'statue' || !this.st.solid) this.unmount();
-    if (r === 'compare') { const c = this.cmp(); A.setValues(c.la); B.setValues(c.lb); } else if (r === 'next') A.setValues(this.nextLevels()); else if (r === 'statue') { A.setValues(this.levelsAt(this.n - 1)); } else A.setValues(this.levelsAt());
-    this.layout(ms); if (r === 'story') return; if (r === 'muscle') this.focus(this.g!, ms); else if (r === 'home') v.move({ yaw: ms ? v.cam.yaw : 0.45, pitch: 0.03, y: 0.92, x: 0, vis: 2.12 }, ms); else v.move({ yaw: r === 'body' && this.mobile && this.back ? Math.PI : r === 'statue' ? 0.5 : r === 'compare' ? 0.35 : r === 'next' && this.mobile && this.lateBack() ? Math.PI : 0, pitch: r === 'statue' ? 0.08 : 0.02, y: r === 'statue' ? 0.95 : 0.92, x: 0, vis: r === 'statue' ? 2.25 : 2.1 }, ms);
+    if (r === 'compare') { const c = this.cmp(); A.setValues(c.la); B.setValues(c.lb); } else if (r === 'next') A.setValues(this.nextLevels()); else if (r === 'statue' || r === 'head') { A.setValues(this.levelsAt(this.n - 1)); } else A.setValues(this.levelsAt());
+    this.layout(ms); if (r === 'story') return; if (r === 'muscle') this.focus(this.g!, ms); else if (r === 'head') { const b = v.bodies[0].data.height, w = this.p.head, big = w.hair === 'long' || w.hair === 'ponytail' || w.hair === 'locks', m = this.p.sex === 'male', turn = this.faced !== w.hair; this.faced = w.hair; const front = this.front; this.front = false; v.move({ yaw: front ? 0.3 : turn ? (w.hair === 'ponytail' ? 0.95 : 0.5) : v.cam.yaw, pitch: 0.04, x: 0, y: b - (big ? 0.15 : 0.105) + (w.hair === 'bun' || w.hair === 'afro' ? 0.03 : 0), z: m ? -0.06 : -0.035, vis: big ? 0.56 : 0.48 }, ms); } else if (r === 'home') v.move({ yaw: ms ? v.cam.yaw : 0.45, pitch: 0.03, y: 0.92, x: 0, vis: 2.12 }, ms); else v.move({ yaw: r === 'body' && this.mobile && this.back ? Math.PI : r === 'statue' ? 0.5 : r === 'compare' ? 0.35 : r === 'next' && this.mobile && this.lateBack() ? Math.PI : 0, pitch: r === 'statue' ? 0.08 : 0.02, y: r === 'statue' ? 0.95 : 0.92, x: 0, vis: r === 'statue' ? 2.25 : 2.1 }, ms);
   }
   focus(g: Group, ms = 400) { const v = this.v!, a = v.bodies[0].anchor(g); if (!a) return; const yaw = Math.atan2(a.n.x, a.n.z), y = Math.min(1.5, Math.max(0.45, a.p.y)); v.move({ yaw: Math.abs(yaw) > 1.7 ? Math.sign(yaw) * 2.75 : yaw * 0.55 + 0.12, pitch: 0.05, y, x: 0, vis: 1.15 }, ms); }
   layout(ms = 380) {
@@ -87,15 +108,15 @@ export class App {
   /* ---------- screens ---------- */
   render() {
     const r = this.route, scroll = $('#panel')?.scrollTop ?? 0, key = `${r}${this.g ?? ''}`, same = $('#ui').dataset.k === key; $('#ui').dataset.k = key; $('#poster').innerHTML = this.posterText(); this.posterFit(); void document.fonts.ready.then(() => this.posterFit()); $('#calls').innerHTML = ''; $('#lines').innerHTML = ''; this.calls.clear();
-    const link = (h: Route, k: Key) => `<a href="#/${h}"${r === h || (h === 'body' && r === 'muscle') ? ' aria-current="page"' : ''}>${t(k)}</a>`;
+    const link = (h: Route, k: Key) => `<a href="#/${h}"${r === h || (h === 'body' && (r === 'muscle' || r === 'head')) ? ' aria-current="page"' : ''}>${t(k)}</a>`;
     const other = this.p.lang === 'fr' ? 'en' : 'fr';
-    const head = r === 'story' && this.v ? '' : `<header><a class="logo" href="#/" aria-label="Fonte">Fonte</a>${r === 'home' && this.mobile ? '' : `<nav aria-label="Fonte">${link('body', 'body')}${link('story', 'story')}${link('statue', 'statue')}${link('next', 'next')}${link('compare', 'compare')}</nav>`}<span class="sp"></span>${this.ds.demo && r !== 'home' ? `<span class="tag">${t('demoTag')}</span>` : ''}<button class="tb" data-a="lang" data-v="${other}" lang="${other}" aria-label="${other === 'fr' ? 'Français' : 'English'}">${other.toUpperCase()}</button></header>`;
+    const head = r === 'story' && this.v ? '' : `<header><a class="logo" href="#/" aria-label="Fonte">Fonte</a>${r === 'home' && this.mobile ? '' : `<nav aria-label="Fonte">${link('body', 'body')}${link('story', 'story')}${link('statue', 'statue')}${link('next', 'next')}${link('compare', 'compare')}</nav>`}<span class="sp"></span>${this.ds.demo && r !== 'home' ? `<span class="tag">${t(this.mobile ? 'demoShort' : 'demoTag')}</span>` : ''}${r === 'privacy' ? '' : `<button class="tb" data-a="whoask" aria-haspopup="dialog" aria-label="${t('whoB', { m: t(this.p.sex) })}"><span class="chip">${t(this.p.sex)}</span></button>`}<button class="tb" data-a="lang" data-v="${other}" lang="${other}" aria-label="${other === 'fr' ? 'Français' : 'English'}">${other.toUpperCase()}</button></header>`;
     let main = '';
     if (r === 'home') main = `<main id="home"><h1 class="sr">Fonte. ${t('tag')}</h1><p>${t('pitch')}</p><div class="go">${this.connectBtn('pri')}<a class="btn" href="#/body">${t('demo')}</a></div><p class="note">${t('readonly')} <a class="link" style="min-height:0" href="#/privacy">${t('privacy')}</a></p></main>${this.ds.demo ? `<div id="wk"><b class="num" data-wk>1</b><div class="muted">${t('week')}, ${t('demoTag').toLowerCase()}</div></div>` : ''}`;
     else if (r === 'privacy') main = `<main id="doc">${privacy(getLang(), this.ds.demo ? this.connectBtn('pri') : `<button class="btn" data-a="logout">${t('disconnect')}</button>`)}</main>`;
-    else if (r !== 'story') main = `<main id="panel"><button id="grip" data-a="open" aria-label="${t('more')}" aria-expanded="${document.body.classList.contains('open')}"></button>${r === 'body' ? this.dock() + this.bodyPanel() : r === 'muscle' ? this.musclePanel(this.g!) : r === 'statue' ? this.statuePanel() : r === 'next' ? this.nextPanel() : this.comparePanel()}${this.foot()}</main>`;
+    else if (r !== 'story') main = `<main id="panel"><button id="grip" data-a="open" aria-label="${t('more')}" aria-expanded="${document.body.classList.contains('open')}"></button>${r === 'body' ? this.dock() + this.bodyPanel() : r === 'muscle' ? this.musclePanel(this.g!) : r === 'head' ? this.headPanel() : r === 'statue' ? this.statuePanel() : r === 'next' ? this.nextPanel() : this.comparePanel()}${this.foot()}</main>`;
     else main = this.v ? `<main id="story"></main>` : `<main id="panel"><h2 style="margin:32px 0 16px">${t('story')}</h2><p class="sec">${t('noGLs')}</p><a class="btn" href="#/body">${t('body')}</a></main>`;
-    $('#ui').innerHTML = head + main; if (same && $('#panel')) $('#panel').scrollTop = scroll; if (r === 'home') this.posterFit(); if (!this.v && r !== 'home' && r !== 'privacy' && r !== 'story' && $('#stage')) { $('#poster').innerHTML = `<p style="position:absolute;left:24px;top:96px;max-width:320px">${t('noGL')}</p>`; } this.tick();
+    $('#ui').innerHTML = head + main; if (same && $('#panel')) $('#panel').scrollTop = scroll; if (r === 'home') this.posterFit(); if (r === 'head' && this.mobile) { const l = $('.tiles'), b = $('.tiles [aria-pressed=true]'); if (l && b) l.scrollLeft = b.offsetLeft - (l.clientWidth - b.offsetWidth) / 2; } if (!this.v && r !== 'home' && r !== 'privacy' && r !== 'story' && $('#stage')) { $('#poster').innerHTML = `<p style="position:absolute;left:24px;top:96px;max-width:320px">${t('noGL')}</p>`; } this.tick();
   }
   connectBtn(c = '') { return `<a class="btn ${c}" href="/api/oauth/start" data-a="connect">${t('connect')}</a>`; }
   foot() { return `<div class="sec"><p class="note">${t('notReal')}</p>${this.ds.demo ? `<div style="margin:12px 0">${this.connectBtn()}</div>` : `<button class="link" data-a="logout">${t('disconnect')}</button><br>`}<a class="link" href="#/privacy">${t('privacy')}</a></div>`; }
@@ -104,13 +125,19 @@ export class App {
     const w = this.S.weeks, mx = Math.max(1, ...this.S.sets), n = w.length, W = 1000, bw = W / n; let mo = '', last = -99; w.forEach((m, i) => { const d = new Date(m); if ((i === 0 || d.getDate() <= 7) && (i - last) * (this.mobile ? 340 : 620) / n > 34) { mo += `<span style="left:${(i / n) * 100}%">${month(m)}</span>`; last = i; } });
     return `<section id="dock" aria-label="${t('timeline')}"><div class="tot"><b class="num" data-total></b><div class="muted" data-when></div></div><div class="tl"><svg viewBox="0 0 ${W} 64" preserveAspectRatio="none" aria-hidden="true">${this.S.sets.map((s, i) => `<rect data-b x="${(i * bw + bw * 0.12).toFixed(1)}" width="${(bw * 0.76).toFixed(1)}" y="${(64 - Math.max(2, (s / mx) * 64)).toFixed(1)}" height="${Math.max(2, (s / mx) * 64).toFixed(1)}"/>`).join('')}</svg><div class="mo">${mo}</div><input type="range" min="0" max="${n - 1}" step="1" value="${this.week}" data-a="week" aria-label="${t('timeline')}"></div><div class="ctl"><button class="pl" data-a="play" aria-label="${t('play')}">${ICON.play}</button>${this.seg('sculpt', this.sculpt ? '1' : '0', [['0', t('neutral')], ['1', t('sculpted')]], t('shape'))}</div></section>`;
   }
+  sexSeg() { return this.seg('sex', this.p.sex, [['male', t('male')], ['female', t('female')]], t('model')); }
+  /** the body, the story and the statue all follow this period */
+  perSel() {
+    const y = new Date().getFullYear(), years = this.ds.workouts.some(w => new Date(w.t).getFullYear() < y), ses = this.S.sessions.reduce((a, b) => a + b, 0), o: [PeriodKey, string][] = [['12m', t('y12')], ['y0', String(y)], ...(years ? [['y1', String(y - 1)] as [PeriodKey, string]] : []), ['12w', t('w12')], ['all', t('all')]];
+    return `<label class="lbl" for="per">${t('period')}</label><select class="sel" id="per" data-a="period">${o.map(([k, l]) => `<option value="${k}"${k === this.period ? ' selected' : ''}>${l}</option>`).join('')}</select><p class="note" style="margin-top:8px">${ses ? `${nf(ses, 0)} ${t('sessions')}, ${nf(totalSets(this.S) / this.n)} ${t('sets')} ${t('perWeek')}` : t('empty')}</p>`;
+  }
   bodyPanel() {
-    const c = this.full, L = late(this.ds, this.p.goals).slice(0, 3), y = new Date().getFullYear(), years = this.ds.workouts.some(w => new Date(w.t).getFullYear() < y), ses = this.S.sessions.reduce((a, b) => a + b, 0), o: [PeriodKey, string][] = [['12m', t('y12')], ['y0', String(y)], ...(years ? [['y1', String(y - 1)] as [PeriodKey, string]] : []), ['12w', t('w12')], ['all', t('all')]];
-    return `<div class="sec" style="border-top:0"><label class="lbl" for="per">${t('period')}</label><select class="sel" id="per" data-a="period">${o.map(([k, l]) => `<option value="${k}"${k === this.period ? ' selected' : ''}>${l}</option>`).join('')}</select><p class="note" style="margin-top:8px">${ses ? `${nf(ses, 0)} ${t('sessions')}, ${nf(totalSets(this.S) / this.n)} ${t('sets')} ${t('perWeek')}` : t('empty')}</p></div>
+    const c = this.full, L = late(this.ds, this.p.goals).slice(0, 3), ses = this.S.sessions.reduce((a, b) => a + b, 0);
+    return `<div class="sec" style="border-top:0">${this.perSel()}<div style="margin-top:16px"><span class="lbl">${t('model')}</span>${this.sexSeg()}</div>${this.headLink()}</div>
     ${ses && L.length ? `<div class="sec"><div class="behind"><b>${t('behind', { m: L.map(x => muscle(x.g)).join(', ') })}</b><p class="note">${t('behindX')}</p><a class="link" href="#/next">${t('behindGo')}</a></div></div>` : ''}
     <div class="sec"><h2 class="sr">${t('muscles')}</h2><ul class="mus">${ranked(c).map(g => `<li><button data-a="mus" data-v="${g}"><span class="nm">${muscle(g)}</span><span class="bar"><i></i></span><span class="v"></span></button></li>`).join('')}</ul></div>
     <div class="sec"><h3>${t('ref')}</h3>${this.seg('ref', this.p.ref, [['top', t('refTop')], ['target', t('refTarget')]], t('ref'))}<p class="note" style="margin-top:12px">${this.p.ref === 'top' ? t('refTopX') : t('refTargetX', { n: SCALE })}</p>${this.p.ref === 'target' ? this.goalsBox() : ''}</div>
-    <div class="sec"><div style="display:grid;gap:12px">${this.seg('look', this.p.look, [['athlete', t('athlete')], ['anatomy', t('anatomy')]], t('style'))}${this.seg('sex', this.p.sex, [['male', t('male')], ['female', t('female')]], t('model'))}</div></div>
+    <div class="sec"><div style="display:grid;gap:12px">${this.seg('look', this.p.look, [['athlete', t('athlete')], ['anatomy', t('anatomy')]], t('style'))}</div></div>
     <div class="sec"><h3>${t('count')}</h3><p class="note">${t('countX')}${this.ds.warmups ? ` ${t('left', { n: nf(this.ds.warmups) })}` : ''}${this.ds.unmatched ? ` ${t('unmatched', { n: nf(this.ds.unmatched) })}` : ''}</p></div>`;
   }
   goalStep(g: Group) { const v = this.p.goals[g]; return `<span class="step"><button data-a="goal" data-g="${g}" data-v="-1" aria-label="${muscle(g)} −1"${v ? '' : ' disabled'}>−</button><b aria-live="polite"${v ? '' : ` aria-label="${t('gNo')}"`}>${v || '–'}</b><button data-a="goal" data-g="${g}" data-v="1" aria-label="${muscle(g)} +1"${v < MAX_GOAL ? '' : ' disabled'}>+</button></span>`; }
@@ -128,9 +155,19 @@ export class App {
     <div class="sec"><div class="between"><h3>${t('weekly')}</h3><span class="muted">${nf(c.total / n)} ${t('perWeek')}</span></div><svg viewBox="0 0 332 96" width="100%" role="img" aria-label="${t('weekly')}: ${nf(c.total / n)}, max ${nf(mx)}"><text x="0" y="10" fill="#8E949A" font-size="12">${nf(mx)}</text><path d="M0 95.5h332" stroke="#2C2C2E"/>${wk.map((v, i) => `<rect x="${(i * 332 / n + 0.6).toFixed(1)}" width="${Math.max(1, 332 / n - 1.6).toFixed(1)}" y="${(95 - v / mx * 78).toFixed(1)}" height="${(v / mx * 78).toFixed(1)}" fill="#3A3A3C"/>`).join('')}<path d="${sm.map((v, i) => `${i ? 'L' : 'M'}${((i + 0.5) * 332 / n).toFixed(1)} ${(95 - v / mx * 78).toFixed(1)}`).join('')}" fill="none" stroke="#008CFF" stroke-width="2" stroke-linejoin="round"/>${goal ? `<path d="M0 ${(95 - goal / mx * 78).toFixed(1)}h332" stroke="#C9CCD0" stroke-dasharray="4 4"/><text x="332" y="${(95 - goal / mx * 78 - 5).toFixed(1)}" text-anchor="end" fill="#C9CCD0" stroke="#000" stroke-width="3" paint-order="stroke" font-size="12">${t('gLine')} ${goal}</text>` : ''}</svg><div class="between note"><span>${day(this.S.weeks[0], true)}</span><span>${this.p.lang === 'fr' ? 'moyenne sur 4 semaines' : '4-week average'}</span><span>${day(this.S.period.to - 1)}</span></div></div>
     <div class="sec"><h3>${t('exos')}</h3>${ex.length ? '' : `<p class="note">${t('noEx')}</p>`}${a.map(row).join('')}${b.length ? `<h3 style="margin-top:24px">${t('asSecond')}</h3>${b.map(row).join('')}` : ''}${ex.some(e => e.jump) ? `<p class="note" style="margin-top:12px">${t('jump')} (+${Math.round((JUMP - 1) * 100)} %)</p>` : ''}</div>`;
   }
+  headLink() { return `<a class="btn w" style="margin-top:8px" href="#/head">${t('hdGo')}</a>`; }
+  headPanel() {
+    const h = this.p.head, s = this.p.sex, b = this.reading, tile = (x: Hair) => `<button data-a="hair" data-v="${x}" aria-pressed="${x === h.hair}"><img src="/hair/${s}-${x}.webp" alt="" width="96" height="96" loading="lazy"><span>${t(`h_${x}`)}</span></button>`;
+    return `<div class="sec hd"><a class="link" href="#/body">${t('body')}</a><h2>${t('hdT')}</h2><p class="note" style="margin-top:10px">${t('hdX')}</p></div>
+    <div class="sec"><span class="lbl">${t('hdHair')}</span><div class="tiles" role="group" aria-label="${t('hdHair')}">${HAIR.map(tile).join('')}</div><span class="lbl" style="margin-top:16px">${t('hdTone')}</span><div class="tones" role="group" aria-label="${t('hdTone')}">${(Object.keys(TONES) as Tone[]).map(x => `<button data-a="tone" data-v="${x}" aria-pressed="${x === h.tone}"><i style="background:${TONES[x]}"></i>${t(`c_${x}`)}</button>`).join('')}</div></div>
+    <div class="sec" style="display:grid;gap:16px"><div><span class="lbl">${t('model')}</span>${this.sexSeg()}</div><div><span class="lbl">${t('hdSpecs')}</span>${this.seg('specs', h.glasses, [['none', t('without')], ['square', t('g_square')], ['round', t('g_round')]], t('hdSpecs'))}${h.glasses === 'none' ? '' : `<p class="note" style="margin-top:8px">${t('hdPrint')}</p>`}</div><div><span class="lbl">${t('hdBeard')}</span>${this.seg('beard', h.beard ? '1' : '0', [['0', t('without')], ['1', t('with')]], t('hdBeard'))}</div></div>
+    <div class="sec" data-face><h3>${t('hdFace')}</h3><p style="font-size:14px;color:#C9CCD0">${t('hdFaceX')}</p><label class="btn w" style="margin-top:14px"${b ? ' aria-disabled="true"' : ''}><input class="sr" type="file" accept="image/*" data-a="photo"${b ? ' disabled' : ''}>${t(b ? 'hdBusy' : h.face ? 'hdAgain' : 'hdPick')}</label><p role="status" style="margin-top:${this.faceMsg ? 10 : 0}px">${this.faceMsg ? t(this.faceMsg) : ''}</p>${h.face ? `<button class="link" data-a="faceoff">${t('hdOff')}</button>` : ''}<p class="note" style="margin-top:8px">${t('hdPriv')}</p></div>
+    <div class="sec"><a class="btn pri w" href="#/statue">${t('hdStatue')}</a></div>`;
+  }
   statuePanel() {
     const s = this.st, q = s.solid?.report, ok = q?.watertight && q.parts === 1, d = s.busy ? ' disabled' : '';
     return `<div class="sec" style="border-top:0"><h2>${t('stT')}</h2><p style="margin-top:10px;color:#C9CCD0">${t('stX')}</p></div>
+    <div class="sec">${this.perSel()}<div style="margin-top:16px"><span class="lbl">${t('model')}</span>${this.sexSeg()}</div>${this.headLink()}</div>
     <div class="sec" style="display:grid;gap:16px"><div style="display:grid;grid-template-columns:1fr 96px;gap:12px"><label><span class="lbl">${t('name')}</span><input class="inp" data-a="stname" maxlength="14" autocomplete="off" value="${esc(s.name)}"${d}></label><label><span class="lbl">${t('year')}</span><input class="inp" data-a="styear" maxlength="4" inputmode="numeric" value="${esc(s.year)}"${d}></label></div>
     <div><span class="lbl">${t('height')}</span>${this.seg('sth', s.custom ? 'x' : String(s.h), [['100', '100 mm'], ['150', '150 mm'], ['200', '200 mm'], ['x', t('other')]], t('height'))}${s.custom ? `<label style="display:block;margin-top:12px"><span class="lbl">${t('hCustom', { a: MIN_H, b: MAX_H })}</span><input class="inp" data-a="sthx" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="hn" value="${esc(s.hx)}"${d}></label><p class="note" id="hn" aria-live="polite" style="margin-top:6px">${this.hNote()}</p>` : ''}</div><div><span class="lbl">${t('finish')}</span>${this.seg('stfin', s.fin, [['stone', t('stone')], ['bronze', t('bronze')]], t('finish'))}</div>
     ${s.busy ? `<div role="status"><p style="margin-bottom:8px">${t('casting')}</p><div class="prg"><i data-cast style="width:${s.f * 100}%"></i></div></div>` : q ? (ok ? `<button class="btn pri w" data-a="stdl">${t('dl')}</button>` : `<p role="alert">${t('ckBad')}</p><button class="btn w" data-a="cast">${t('again')}</button>`) : `<button class="btn pri w" data-a="cast"${this.hOk() ? '' : ' disabled'}>${t('cast')}</button>`}${s.err ? `<p role="alert">${t('stErr')}</p>` : ''}</div>
@@ -214,7 +251,7 @@ export class App {
   unmount() { const v = this.v; if (v?.extra) { v.scene.remove(v.extra); (v.extra as THREE_Mesh).geometry.dispose(); v.extra = null; v.studio.floor.visible = true; v.touch(); } }
   async cast() {
     const s = this.st, v = this.v; if (s.busy || !this.hOk()) return; s.busy = true; s.f = 0; s.err = false; s.solid = null; this.unmount(); this.render(); const S = await import('./statue');
-    try { const label = [s.name.trim(), s.year.trim()].filter(Boolean).join(' ').toUpperCase(); s.solid = await S.cast({ sex: this.p.sex, values: this.levelsAt(this.n - 1), height: s.h, label, small: this.mobile }, f => { s.f = f; const e = $('[data-cast]'); if (e) e.style.width = `${f * 100}%`; }); if (v && this.route === 'statue') { this.unmount(); v.extra = S.mesh(s.solid, s.h, S.finish(s.fin)); v.scene.add(v.extra); v.move({ yaw: 0.45, pitch: 0.08 }, 700); v.touch(); } }
+    try { const label = [s.name.trim(), s.year.trim()].filter(Boolean).join(' ').toUpperCase(); s.solid = await S.cast({ sex: this.p.sex, head: this.p.head, values: this.levelsAt(this.n - 1), height: s.h, label, small: this.mobile }, f => { s.f = f; const e = $('[data-cast]'); if (e) e.style.width = `${f * 100}%`; }); if (v && this.route === 'statue') { this.unmount(); v.extra = S.mesh(s.solid, s.h, S.finish(s.fin)); v.scene.add(v.extra); v.move({ yaw: 0.45, pitch: 0.08 }, 700); v.touch(); } }
     catch (e) { console.error(e); s.err = true; } s.busy = false; if (this.route === 'statue') this.render();
   }
   invalidate() { if (this.st.solid) { this.st.solid = null; this.unmount(); this.render(); this.scene(); } }
@@ -236,17 +273,20 @@ export class App {
     }
     else if (a === 'time') { this.ownTime = x === 'x'; if (this.ownTime) this.timeTxt = String(p.mins); else { p.mins = Number(x); this.save(); } this.remake(); this.render(); this.scene(); if (this.ownTime) { const n = $<HTMLInputElement>('[data-a=timex]'); n.focus({ preventScroll: true }); n.select(); } else $<HTMLElement>(`[data-a=time][data-v="${x}"]`)?.focus({ preventScroll: true }); }
     else if (a === 'look') { p.look = x as Prefs['look']; this.save(); this.press(a, x); this.scene(); }
-    else if (a === 'sex') { p.sex = x as Sex; this.save(); this.press(a, x); s.solid = null; try { await this.v?.load(p.sex); this.scene(); } catch { this.toast(t('noModel')); } }
+    else if (a === 'sex' || a === 'who') { await this.setSex(x as Sex); $<HTMLElement>(a === 'sex' ? `[data-a=sex][data-v=${x}]` : '[data-a=whoask]')?.focus({ preventScroll: true }); }
+    else if (a === 'whoask') this.who(true);
+    else if (a === 'hair' || a === 'tone' || a === 'specs' || a === 'beard') { this.press(a, x); if (a === 'hair') p.styled = true; await this.setHead(a === 'hair' ? { hair: x as Hair } : a === 'tone' ? { tone: x as Tone } : a === 'specs' ? { glasses: x as Glasses } : { beard: x === '1' }); if (a === 'specs' && this.route === 'head') { this.render(); $<HTMLElement>(`[data-a=specs][data-v=${x}]`)?.focus({ preventScroll: true }); } }
+    else if (a === 'faceoff') { this.faceMsg = null; await this.setHead({ face: null }); this.render(); }
     else if (a === 'span') { this.span = x as Span; this.render(); this.scene(); }
     else if (a === 'connect') { try { localStorage.setItem(LINK, '1'); } catch { /* ignore */ } }
-    else if (a === 'logout') { await disconnect(); try { Object.keys(localStorage).filter(k => k.startsWith('fonte.')).forEach(k => localStorage.removeItem(k)); } catch { /* ignore */ } s.name = ''; this.period = '12m'; this.setData(demo(p.lang)); location.hash = '#/'; this.toast(t('erased')); }
+    else if (a === 'logout') { await disconnect(); try { Object.keys(localStorage).filter(k => k.startsWith('fonte.')).forEach(k => localStorage.removeItem(k)); } catch { /* ignore */ } s.name = ''; this.p = this.prefs({ lang: p.lang }); this.period = '12m'; this.setData(demo(p.lang)); location.hash = '#/'; this.who(); this.toast(t('erased')); }
     else if (a === 'sth') { if (s.busy) return; s.custom = x === 'x'; if (s.custom) s.hx = String(s.h); else s.h = Number(x); if (s.solid) this.invalidate(); else this.render(); (s.custom ? $<HTMLInputElement>('[data-a=sthx]') : $<HTMLElement>(`[data-a=sth][data-v="${x}"]`))?.focus({ preventScroll: true }); if (s.custom) $<HTMLInputElement>('[data-a=sthx]')?.select(); }
     else if (a === 'ses') { this.ses = x === '1'; this.press(a, x); this.caps(); this.nextLive(); } else if (a === 'stfin') { s.fin = x as 'stone' | 'bronze'; this.press(a, x); if (this.v?.extra) { const { finish } = await import('./statue'); (this.v.extra as THREE_Mesh).material = finish(s.fin); this.v.touch(); } else this.scene(); }
     else if (a === 'cast') void this.cast(); else if (a === 'stdl') { const { file, download } = await import('./statue'); download(file(s.solid!), `fonte-${s.h}mm.zip`); }
     else if (a === 'rm') { this.picks!.splice(Number(x), 1); this.render(); } else if (a === 'nreset') { this.remake(); this.render(); }
     else if (a === 'copy') { const l = this.ds.unit === 'lbs', txt = this.picks!.map(k => `${k.name}: ${k.sets} × ${k.reps}${k.kg ? `, ${l ? Math.round(k.kg * 2.20462) + ' lb' : nf(k.kg) + ' kg'}` : ''}`).join('\n'); try { await navigator.clipboard.writeText(txt); this.toast(t('copied')); } catch { this.toast(t('copyNo')); if (!$('#txt')) b.insertAdjacentHTML('afterend', `<textarea id="txt" class="inp" rows="6" readonly style="margin-top:12px;padding:12px">${esc(txt)}</textarea>`); } }
   }
-  press(a: string, x: string) { document.querySelectorAll<HTMLElement>(`.seg [data-a=${a}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === x))); }
+  press(a: string, x: string) { document.querySelectorAll<HTMLElement>(`[aria-pressed][data-a=${a}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === x))); }
   input(e: Event) {
     const i = e.target as HTMLInputElement, a = i.dataset.a; if (a === 'week') { this.stop(); this.setWeek(Number(i.value)); }
     else if (a === 'stname' || a === 'styear') { const k = a === 'stname' ? 'name' : 'year'; this.st[k] = i.value; $('#poster').innerHTML = this.posterText(); this.posterFit(); if (this.st.solid) { const at = i.selectionStart; this.invalidate(); const n = $<HTMLInputElement>(`[data-a=${a}]`); n.focus(); n.setSelectionRange(at, at); } }
@@ -255,7 +295,7 @@ export class App {
     else if (a === 'q') { const k = this.picks![Number(i.dataset.v)], n = i.value === '' ? null : Number(i.value); if (i.dataset.k === 'kg') k.kg = n === null || !(n >= 0) ? null : this.ds.unit === 'lbs' ? n / 2.20462 : n; else if (n && n > 0) k[i.dataset.k as 'sets' | 'reps'] = Math.round(n); this.nextLive(); }
   }
   change(e: Event) {
-    const i = e.target as HTMLSelectElement, a = i.dataset.a; if (a === 'period') { this.setPeriod(i.value as PeriodKey); this.st.solid = null; this.callSet = ''; this.render(); this.scene(); $<HTMLElement>('#per')?.focus({ preventScroll: true }); }
+    const i = e.target as HTMLSelectElement, a = i.dataset.a; if (a === 'photo') { const f = (e.target as HTMLInputElement).files?.[0]; if (f && !this.reading) void this.readFace(f); } else if (a === 'period') { this.setPeriod(i.value as PeriodKey); this.st.solid = null; this.callSet = ''; this.render(); this.scene(); $<HTMLElement>('#per')?.focus({ preventScroll: true }); }
     else if (a === 'swap') { const n = Number(i.dataset.v), k = this.picks![n], o = k.options.find(z => z.tid === i.value)!; this.picks![n] = plan(this.ds, { g: k.group, avg: k.why.avg, days: k.why.days }, o, k.sets, k.why.target, k.options); this.render(); }
   }
 }

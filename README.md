@@ -10,7 +10,8 @@ Live: https://fonte-hevy.vercel.app (the demo needs no account)
 
 ## What it does
 
-- **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the scale (top muscle, or your weekly goals). Even at full size the body stays within what a drug-free lifter can look like.
+- **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the period: each one is drawn on the scale of your own history, so twelve weeks and two years do not look alike. Even at full size the body stays within what a drug-free lifter can look like.
+- **Your head**: man or woman, nine hairstyles, four hair colours, beard, glasses, and your own face from one photo. The same head shows on the body, in the story and on the printed statue.
 - **Muscle sheet**: direct and assisting sets, weekly curve against the goal of that muscle, exercises, best set, last session.
 - **Statue**: watertight STL with base and engraved name, 100, 150, 200 mm or any height from 90 to 400 mm, computed in the browser.
 - **Story**: five camera shots and a 1080 × 1920 card without name, date or weight.
@@ -30,6 +31,10 @@ The shape shows training volume. It is not the user's real body.
 
 Sessions go from the Hevy API to the browser and are never stored. The four functions in `api/oauth` only swap the OAuth code and refresh the token. Tokens live in HttpOnly cookies. Scopes: `read-workout`, `read-exercise`, `read-profile`.
 
+A face photo is read in the browser by two small networks served by the site itself. It is neither sent nor kept: only 468 points stay in local storage, until the visitor removes them.
+
+Hevy does not share the sex of the user, so the app asks once when it opens.
+
 ## Run it
 
 ```
@@ -43,7 +48,7 @@ The Hevy connection needs `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET` (see `.env.e
 
 ## How the body is made
 
-`tools/body` builds both bodies with scripts: MakeHuman base mesh and targets, muscle regions and relief transferred from an anatomy atlas, a belly profile and fibre direction for each muscle, then compression (about 1.3 MB per body). `measure.py` checks the result with a virtual tape measure: from never trained to full size, the 1.75 m man goes from a 30 to a 38 cm arm and from a 103 to a 108 cm chest, the 1.61 m woman from a 25 to a 30 cm arm. The statue is a signed distance field of the sculpted mesh joined to a base, remeshed with surface nets.
+`tools/body` builds both bodies with scripts: MakeHuman base mesh and targets, muscle regions and relief transferred from an anatomy atlas, a belly profile and fibre direction for each muscle, then compression (about 1.3 MB per body). `measure.py` checks the result with a virtual tape measure: from never trained to full size, the 1.75 m man goes from a 30 to a 38 cm arm and from a 103 to a 108 cm chest, the 1.61 m woman from a 25 to a 30 cm arm. Hair, beard and glasses are closed volumes sculpted by `hair.py` around each head; glasses have a second, sturdier version for printing. For a photo, 468 landmarks are aligned on the head and a smooth displacement field, limited to 16 mm, moves skin, hair and glasses together: a likeness, not a portrait. The statue is a signed distance field of the sculpted mesh joined to a base, remeshed with surface nets.
 
 ## Licences
 

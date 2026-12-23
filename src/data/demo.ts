@@ -40,12 +40,29 @@ const DAYS: [title: string, weekday: number, ex: [string, number][]][] = [
   ['lower', 4, [['thrust', 5], ['legpress', 4], ['legcurl', 3], ['add', 4], ['abd', 4], ['backext', 4]]],
   ['full', 5, [['fly', 4], ['pullup', 3], ['row', 3], ['legext', 2], ['abd', 4], ['hammer', 3], ['crunch', 3]]],
 ];
+/** The year before: mostly chest and arms, legs once in a while. The periods must not all look the same. */
+const BEFORE: typeof DAYS = [
+  ['upper', 0, [['bench', 5], ['incline', 3], ['fly', 3], ['ohp', 3], ['pushdown', 3]]],
+  ['upper', 2, [['pulldown', 4], ['row', 3], ['curl', 4], ['hammer', 3], ['shrug', 2]]],
+  ['upper', 4, [['bench', 4], ['lateral', 4], ['skull', 3], ['curl', 3], ['crunch', 2]]],
+  ['lower', 5, [['squat', 2], ['legcurl', 2], ['calf', 2]]],
+];
 const LAG = new Set(['calf', 'legraise', 'backext', 'crunch']);
 /** Each quarter puts a little more on one area, so the curves and the comparison have something to show. */
 const FOCUS = [['squat', 'thrust', 'legcurl', 'legext'], ['bench', 'fly', 'ohp', 'skull'], ['pulldown', 'row', 'pullup', 'shrug'], ['curl', 'lateral', 'hammer', 'legpress']];
 export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
   let seed = 20261; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const L = new Map(LIBRARY.map(r => [r[0], r])), workouts: Workout[] = [], m0 = addWeeks(monday(now), -51);
+  const some = (id: string, sets: number, kg: number | null) => { const r = L.get(id)!; return { tid: id, name: lang === 'fr' ? r[2] : r[1], sets: Array.from({ length: sets }, (_, i) => ({ kg, reps: Math.max(4, Math.round(r[6] + 1 - i + rnd() * 1.5)), sec: null })) }; };
+  const add = (id: string, d: Date, title: string, ex: ReturnType<typeof some>[], pace: number) => workouts.push({ id, t: d.getTime(), title, ex, min: Math.round(5 + ex.reduce((s, e) => s + e.sets.length, 0) * (2.7 + (pace % 5) * 0.1)) });
+  for (let w = 0; w < 52; w++) {
+    if (w === 20 || w === 33) continue;
+    for (const [title, day, list] of BEFORE) {
+      const d = new Date(addWeeks(m0, w - 52)); d.setDate(d.getDate() + day); d.setHours(17 + Math.floor(rnd() * 3), Math.floor(rnd() * 60)); if (rnd() > (title === 'lower' ? 0.45 : 0.85)) continue;
+      add(`demo-b${w}-${day}`, d, title, list.map(([id, n]) => { const kg = L.get(id)![5]; return some(id, n, kg ? Math.round((kg * (0.8 + 0.18 * (w / 51)) * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null); }), w * 7 + day * 3);
+    }
+  }
+  seed = 20261; // the last twelve months do not depend on the year before
   for (let w = 0; w < 52; w++) {
     if (w === 9 || w === 31 || w === 32) continue; // one flu, two weeks of holidays
     const peak = w === 44, light = w < 46 && w % 8 === 7, keep = peak || w > 46 ? 1 : w < 10 ? 0.72 : 0.9;
@@ -54,9 +71,9 @@ export function demo(lang: 'en' | 'fr' = 'en', now = Date.now()): Dataset {
       // the lagging muscles are the ones that get skipped at the end of a session, this week again
       const ex = list.filter(([id]) => { const q = rnd(); return LAG.has(id) ? now - d.getTime() > 3 * DAY && q > 0.1 : peak || q > 0.03; }).map(([id, n]) => {
         const r = L.get(id)!, prog = 1 + 0.18 * (w / 51), more = !light && FOCUS[Math.min(3, Math.floor(w / 13))].includes(id) ? 1 : 0, sets = Math.max(2, n + more + (peak && !LAG.has(id) ? 1 : 0) - (light ? 1 : 0) - (rnd() > 0.92 ? 1 : 0)), kg = r[5] ? Math.round((r[5] * prog * (0.97 + rnd() * 0.05)) / 0.5) * 0.5 : null;
-        return { tid: id, name: lang === 'fr' ? r[2] : r[1], sets: Array.from({ length: sets }, (_, i) => ({ kg, reps: Math.max(4, Math.round(r[6] + 1 - i + rnd() * 1.5)), sec: null })) };
+        return some(id, sets, kg);
       });
-      workouts.push({ id: `demo-${w}-${day}`, t: d.getTime(), title, ex, min: Math.round(5 + ex.reduce((s, e) => s + e.sets.length, 0) * (2.7 + ((w * 7 + day * 3) % 5) * 0.1)) });
+      add(`demo-${w}-${day}`, d, title, ex, w * 7 + day * 3);
     }
   }
   const templates: Record<string, Template> = {}; for (const r of LIBRARY) templates[r[0]] = { name: lang === 'fr' ? r[2] : r[1], p: r[3], s: r[4], type: 'weight_reps' };

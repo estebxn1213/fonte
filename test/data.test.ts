@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { counts, exercises, GOALS, isoWeek, levels, monday, periodOf, series, top, totalSets, DAY, type Goals } from '../src/data/aggregate';
+import { clay, counts, exercises, GOALS, isoWeek, levels, monday, periodOf, series, top, totalSets, DAY, type Goals } from '../src/data/aggregate';
 import { demo } from '../src/data/demo'; import { normalize } from '../src/data/hevy'; import { gain, late, nextSession, pace, recent, share } from '../src/data/next'; import { GROUPS } from '../src/data/types';
 const now = new Date(2026, 11, 23, 15).getTime();
 const tpl = [{ id: 'A', title: 'Bench', type: 'weight_reps', primary_muscle_group: 'chest', secondary_muscle_groups: ['triceps', 'shoulders'] }, { id: 'B', title: 'Run', primary_muscle_group: 'cardio', secondary_muscle_groups: [] }];
@@ -17,7 +17,12 @@ describe('counting', () => {
   it('averages start at the first session', () => { const d = { demo: false, user: null, unit: 'kg' as const, ...normalize([w('1', '2026-12-08', 'A', [set('normal')])], tpl) }; expect(series(d, periodOf('12m', d, now)).weeks.length).toBe(3); });
   it('counts sets of unknown exercises as unmatched', () => { expect(normalize([w('1', '2026-12-14', 'ZZ', [set('normal'), set('warmup')])], tpl).unmatched).toBe(1); });
   it('weeks start on Monday, ISO numbers', () => { expect(new Date(monday(now)).getDay()).toBe(1); expect(isoWeek(monday(new Date(2026, 0, 1).getTime()))).toEqual({ year: 2026, week: 1 }); expect(isoWeek(monday(new Date(2027, 0, 2).getTime())).week).toBe(53); });
-  it('cumulative weeks add up to the whole period', () => { const d = demo('en', now), s = series(d, periodOf('12m', d, now)), n = s.weeks.length, a = counts(s, 0, 20), b = counts(s, 21, n - 1), c = counts(s); for (const g of GROUPS) expect(a[g].total + b[g].total).toBeCloseTo(c[g].total); expect(totalSets(s)).toBe(d.workouts.reduce((x, k) => x + k.ex.reduce((y, e) => y + e.sets.length, 0), 0)); });
+  it('cumulative weeks add up to the whole period', () => { const d = demo('en', now), s = series(d, periodOf('12m', d, now)), n = s.weeks.length, a = counts(s, 0, 20), b = counts(s, 21, n - 1), c = counts(s); for (const g of GROUPS) expect(a[g].total + b[g].total).toBeCloseTo(c[g].total); expect(totalSets(s)).toBe(d.workouts.filter(k => k.t >= s.period.from).reduce((x, k) => x + k.ex.reduce((y, e) => y + e.sets.length, 0), 0)); });
+  it('each period gives its own body: more sets, more clay', () => {
+    const d = demo('en', now), all = top(counts(series(d, periodOf('all', d, now)))), at = (k: 'all' | '12m' | '12w' | 'y1') => { const s = series(d, periodOf(k, d, now)), c = counts(s); return levels(c, { mode: 'top' }, clay(top(c), all), s.weeks.length); }, max = (l: Record<string, number>) => Math.max(...Object.values(l));
+    expect(max(at('all'))).toBeCloseTo(1); expect(max(at('12m'))).toBeLessThan(0.95); expect(max(at('12m'))).toBeGreaterThan(0.6); expect(max(at('12w'))).toBeLessThan(max(at('12m')) * 0.65); expect(max(at('12w'))).toBeGreaterThan(0.2);
+    const y = at('y1'), m = at('12m'); expect(y.chest / y.quadriceps).toBeGreaterThan(2 * m.chest / m.quadriceps); expect(clay(0, 0)).toBe(0);
+  });
   it('levels stay within 0..1 in both references', () => { const d = demo('en', now), s = series(d, periodOf('12m', d, now)), c = counts(s); for (const r of [{ mode: 'top' } as const, { mode: 'target', goals: GOALS } as const]) for (const v of Object.values(levels(c, r, top(c), s.weeks.length))) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } });
 });
 describe('records', () => {

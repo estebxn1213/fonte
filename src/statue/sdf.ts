@@ -55,12 +55,13 @@ function dist2(px: number, py: number, pz: number, P: Float32Array, a: number, b
 /** One part, no hidden cavity, no edge shared by four faces: what slicers call a manifold. */
 function clean(F: Float32Array, X: number, Y: number, Z: number, h: number) {
   const XY = X * Y, N = F.length, eps = h * 0.05, nb = [1, -1, X, -X, XY, -XY], stack = new Int32Array(N), mark = new Uint8Array(N);
-  const flood = (seed: number, inside: boolean, id: number) => { let c = 0, sp = 0; stack[sp++] = seed; mark[seed] = id; while (sp) { const o = stack[--sp]; c++; for (const d of nb) { const q = o + d; if (q >= 0 && q < N && !mark[q] && (F[q] < 0) === inside) { mark[q] = id; stack[sp++] = q; } } } return c; };
+  const flood = (seed: number, inside: boolean, id: number) => { let c = 0, sp = 0; stack[sp++] = seed; mark[seed] = id; while (sp) { const o = stack[--sp]; c++; for (let k = 0; k < 6; k++) { const q = o + nb[k]; if (q >= 0 && q < N && !mark[q] && (F[q] < 0) === inside) { mark[q] = id; stack[sp++] = q; } } } return c; };
   for (let pass = 0; pass < 12; pass++) {
     mark.fill(0); flood(0, false, 1); const yb = 6; let seed = -1; for (let z = Z >> 1, x = X >> 1, o = z * XY + yb * X + x; o < N; o++) if (F[o] < 0) { seed = o; break; } flood(seed, true, 2);
     let ch = 0; for (let o = 0; o < N; o++) if (!mark[o]) { F[o] = F[o] < 0 ? eps : -eps; ch++; } // floating bits removed, cavities filled
     for (let z = 0; z < Z - 1; z++) for (let y = 0; y < Y - 1; y++) for (let x = 0; x < X - 1; x++) {
-      const o = z * XY + y * X + x; for (const [a, b] of [[1, X], [1, XY], [X, XY]]) { const p = F[o] < 0, q = F[o + a] < 0, r = F[o + b] < 0, t = F[o + a + b] < 0; if (p === t && q === r && p !== q) { if (p) F[o + a] = -eps; else F[o] = -eps; ch++; } }
+      const o = z * XY + y * X + x, n = +(F[o] < 0) + +(F[o + 1] < 0) + +(F[o + X] < 0) + +(F[o + X + 1] < 0) + +(F[o + XY] < 0) + +(F[o + XY + 1] < 0) + +(F[o + XY + X] < 0) + +(F[o + XY + X + 1] < 0); if (!n || n === 8) continue; // all air or all solid: nothing to repair
+      for (const [a, b] of [[1, X], [1, XY], [X, XY]]) { const p = F[o] < 0, q = F[o + a] < 0, r = F[o + b] < 0, t = F[o + a + b] < 0; if (p === t && q === r && p !== q) { if (p) F[o + a] = -eps; else F[o] = -eps; ch++; } }
       for (const [a, b] of [[0, 1 + X + XY], [1, X + XY], [X, 1 + XY], [XY, 1 + X]]) if (F[o + a] < 0 && F[o + b] < 0) { let c = 0; for (const e of [0, 1, X, X + 1, XY, XY + 1, XY + X, XY + X + 1]) if (F[o + e] < 0) c++; if (c === 2) { F[o + (a & 1 ? a - 1 : a + 1)] = -eps; ch++; } }
       for (const [a, b] of [[0, 1 + X + XY], [1, X + XY], [X, 1 + XY], [XY, 1 + X]]) if (F[o + a] >= 0 && F[o + b] >= 0) { let c = 0; for (const e of [0, 1, X, X + 1, XY, XY + 1, XY + X, XY + X + 1]) if (F[o + e] >= 0) c++; if (c === 2) { F[o + a] = -eps; ch++; } }
     }

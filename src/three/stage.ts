@@ -14,7 +14,7 @@ export class Studio {
     const t = new THREE.Object3D(); t.position.set(0, 1, 0); this.rig.add(t);
     const L = (c: string, i: number, x: number, y: number, z: number) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); l.target = t; this.rig.add(l); return l; };
     this.key = L('#fff8f1', 3.3, -2.4, 3.3, 1.7); const k = this.key; k.castShadow = true; k.shadow.mapSize.set(shadow, shadow);
-    Object.assign(k.shadow.camera, { left: -1.15, right: 1.15, top: 1.25, bottom: -1.25, near: 0.5, far: 8 }); k.shadow.bias = -0.0003; k.shadow.normalBias = 0.008; k.shadow.radius = 5;
+    Object.assign(k.shadow.camera, { left: -1.15, right: 1.15, top: 1.25, bottom: -1.25, near: 0.5, far: 8 }); k.shadow.bias = -0.0003; k.shadow.normalBias = 0.018; k.shadow.radius = 5;
     L('#9db4e6', 0.38, 2.6, 0.9, 2.4); L('#ffffff', 5.2, 1.9, 2.1, -1.9); L('#ffffff', 2.6, -2.2, 2.0, -1.8);
     scene.add(this.rig); this.floor = floor(); scene.add(this.floor);
   }

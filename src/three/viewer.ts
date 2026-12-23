@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { Body, type Sex } from './body'; import { makeRenderer, Studio } from './stage';
+import { Body, type Sex } from './body'; import type { Head } from './head'; import { makeRenderer, Studio } from './stage';
 export interface Slot { body: 0 | 1; yaw: number; rect: [x: number, y: number, w: number, h: number] } // rect in CSS pixels, from the top left
-export interface Cam { yaw: number; pitch: number; y: number; x: number; vis: number } // vis: visible height in metres
+export interface Cam { yaw: number; pitch: number; y: number; x: number; vis: number; z: number } // vis: visible height in metres; z: depth of the point we turn around
 const FOV = 18, ease = (t: number) => 1 - (1 - t) ** 3;
 /** One canvas for the whole app. Each slot is a viewport on the same scene with its own yaw. Renders only when something moves. */
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly studio: Studio; bodies: [Body, Body] = [new Body(), new Body()];
-  readonly cam: Cam = { yaw: 0, pitch: 0.03, y: 0.9, x: 0, vis: 2.05 }; slots: Slot[] = []; extra: THREE.Object3D | null = null; spin = 0; drag = true; zoom = 1;
+  readonly cam: Cam = { yaw: 0, pitch: 0.03, y: 0.9, x: 0, vis: 2.05, z: 0 }; slots: Slot[] = []; extra: THREE.Object3D | null = null; spin = 0; drag = true; zoom = 1;
   onFrame: (() => void) | null = null; onPick: ((zone: string | null) => void) | null = null; onTap: (() => void) | null = null;
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60); private anim: { from: Cam; to: Cam; t: number; d: number } | null = null; private slotAnim: { from: Slot[]; to: Slot[]; t: number; d: number } | null = null; private dirty = true; private last = 0; private vel = 0; private size = [0, 0]; private slow = 0; private ratio: number;
   readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -15,21 +15,21 @@ export class Viewer {
     this.scene.add(this.bodies[0].group, this.bodies[1].group); this.resize(); addEventListener('resize', () => this.resize()); this.input(); requestAnimationFrame(this.loop);
     canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { this.dirty = true; });
   }
-  async load(sex: Sex) { await Promise.all(this.bodies.map(b => b.load(sex))); this.touch(); }
+  async load(sex: Sex, head?: Head) { await Promise.all(this.bodies.map(b => b.load(sex, head))); this.touch(); }
   resize() { const w = innerWidth, h = innerHeight; this.size = [w, h]; this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(w, h, false); this.touch(); }
   touch() { this.dirty = true; }
   layout(slots: Slot[], ms = 380) {
     if (ms && !this.reduced.matches && this.slots.length === slots.length) this.slotAnim = { from: this.slots.map(s => ({ ...s, rect: [...s.rect] })), to: slots, t: 0, d: ms }; else { this.slots = slots; this.slotAnim = null; } this.touch();
   }
-  move(to: Partial<Cam>, ms = 400) { const t = { ...this.cam, ...to }; if (!ms || this.reduced.matches) { Object.assign(this.cam, t); this.anim = null; } else { if (to.yaw !== undefined) { const k = Math.PI * 2; t.yaw = this.cam.yaw + ((((to.yaw - this.cam.yaw) % k) + k * 1.5) % k) - Math.PI; } this.anim = { from: { ...this.cam }, to: t, t: 0, d: ms }; } this.vel = 0; this.touch(); }
+  move(to: Partial<Cam>, ms = 400) { const t = { ...this.cam, z: 0, ...to }; if (!ms || this.reduced.matches) { Object.assign(this.cam, t); this.anim = null; } else { if (to.yaw !== undefined) { const k = Math.PI * 2; t.yaw = this.cam.yaw + ((((to.yaw - this.cam.yaw) % k) + k * 1.5) % k) - Math.PI; } this.anim = { from: { ...this.cam }, to: t, t: 0, d: ms }; } this.vel = 0; this.touch(); }
   private place(s: Slot, c = this.camera, cam = this.cam) {
     const [, , w, h] = s.rect, yaw = cam.yaw + s.yaw, vis = cam.vis / this.zoom, fit = Math.max(vis, (0.98 * vis / 2.05) * (h / Math.max(1, w))), d = fit / 2 / Math.tan((FOV / 2) * Math.PI / 180), y = cam.y;
-    c.aspect = w / Math.max(1, h); const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(yaw) * Math.cos(cam.pitch)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), t = new THREE.Vector3(0, y, 0).addScaledVector(right, cam.x);
+    c.aspect = w / Math.max(1, h); const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(yaw) * Math.cos(cam.pitch)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), t = new THREE.Vector3(0, y, cam.z).addScaledVector(right, cam.x);
     c.position.copy(t).addScaledVector(dir, d); c.lookAt(t); c.updateProjectionMatrix(); c.updateMatrixWorld(); return { c, t };
   }
   private loop = (now: number) => {
     requestAnimationFrame(this.loop); const dt = Math.min(0.05, (now - this.last) / 1000), raw = now - this.last; this.last = now; if (document.hidden) return; const R = this.reduced.matches;
-    if (this.anim) { const a = this.anim; a.t += dt * 1000; const k = ease(Math.min(1, a.t / a.d)); for (const p of ['yaw', 'pitch', 'y', 'x', 'vis'] as const) this.cam[p] = a.from[p] + (a.to[p] - a.from[p]) * k; if (a.t >= a.d) this.anim = null; this.dirty = true; }
+    if (this.anim) { const a = this.anim; a.t += dt * 1000; const k = ease(Math.min(1, a.t / a.d)); for (const p of ['yaw', 'pitch', 'y', 'x', 'vis', 'z'] as const) this.cam[p] = a.from[p] + (a.to[p] - a.from[p]) * k; if (a.t >= a.d) this.anim = null; this.dirty = true; }
     if (this.slotAnim) { const a = this.slotAnim; a.t += dt * 1000; const k = ease(Math.min(1, a.t / a.d)); this.slots = a.to.map((s, i) => ({ ...s, yaw: a.from[i].yaw + (s.yaw - a.from[i].yaw) * k, rect: s.rect.map((v, j) => a.from[i].rect[j] + (v - a.from[i].rect[j]) * k) as Slot['rect'] })); if (a.t >= a.d) { this.slots = a.to; this.slotAnim = null; } this.dirty = true; }
     if (this.spin && !R && !this.held) { this.cam.yaw += this.spin * dt; this.dirty = true; } if (Math.abs(this.vel) > 0.02 && !this.held) { this.cam.yaw += this.vel * dt; this.vel *= Math.exp(-dt * 4); this.dirty = true; }
     let moving = false; for (const b of this.bodies) if (b.mesh) moving = b.update(dt, R) || moving; if (!moving && !this.dirty) return;
@@ -46,10 +46,10 @@ export class Viewer {
     const s = this.slots[i], b = s && this.bodies[s.body]; if (!b?.data) return null; const a = b.anchor(zone, side); if (!a) return null; const { c } = this.place(s), f = a.n.dot(c.position.clone().sub(a.p).normalize()), v = a.p.project(c); return { x: s.rect[0] + (v.x * 0.5 + 0.5) * s.rect[2], y: s.rect[1] + (0.5 - v.y * 0.5) * s.rect[3], f };
   }
   /** still image with its own size and camera, for the share card and compare exports */
-  still(w: number, h: number, slot: Omit<Slot, 'rect'>, cam: Cam) {
+  still(w: number, h: number, slot: Omit<Slot, 'rect'>, cam: Omit<Cam, 'z'>) {
     const rt = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rt.setSize(w, h); rt.toneMapping = this.renderer.toneMapping; rt.toneMappingExposure = this.renderer.toneMappingExposure; rt.shadowMap.enabled = true; rt.shadowMap.type = THREE.PCFShadowMap;
-    const sc = new THREE.Scene(), st = new Studio(sc, rt), src = this.bodies[slot.body], p = src.group.parent!; st.floor.visible = false; src.group.visible = true; sc.add(src.group); const z = this.zoom; this.zoom = 1; const { c, t } = this.place({ ...slot, rect: [0, 0, w, h] }, new THREE.PerspectiveCamera(FOV, 1, 0.1, 60), cam); this.zoom = z; st.follow(c, t); rt.render(sc, c);
-    const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d')!.drawImage(rt.domElement, 0, 0); p.add(src.group); rt.dispose(); rt.forceContextLoss(); src.mesh.material.needsUpdate = true; this.touch(); return out;
+    const sc = new THREE.Scene(), st = new Studio(sc, rt), src = this.bodies[slot.body], p = src.group.parent!; st.floor.visible = false; src.group.visible = true; sc.add(src.group); const z = this.zoom; this.zoom = 1; const { c, t } = this.place({ ...slot, rect: [0, 0, w, h] }, new THREE.PerspectiveCamera(FOV, 1, 0.1, 60), { ...cam, z: 0 }); this.zoom = z; st.follow(c, t); rt.render(sc, c);
+    const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d')!.drawImage(rt.domElement, 0, 0); p.add(src.group); rt.dispose(); rt.forceContextLoss(); src.refresh(); this.touch(); return out;
   }
   private held = false;
   private input() {

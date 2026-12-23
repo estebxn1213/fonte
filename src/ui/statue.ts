@@ -1,4 +1,4 @@
-import * as THREE from 'three'; import { loadBody, sculpted, type Sex } from '../three/body'; import { base, stl, textSdf, zip, type Solid } from '../statue/sdf';
+import * as THREE from 'three'; import { sculpted, type Sex } from '../three/body'; import { dressed, type Head, type Piece } from '../three/head'; import { base, stl, textSdf, zip, type Solid } from '../statue/sdf';
 /** Below 90 mm the thinnest areas drop under 1.2 mm; above 400 mm hobby printers cannot follow. */
 export const MIN_H = 90, MAX_H = 400;
 export async function textMask(s: string, H: number) {
@@ -6,9 +6,20 @@ export async function textMask(s: string, H: number) {
   x.textAlign = 'center'; x.font = "700 100px 'Barlow Condensed'"; x.letterSpacing = '3px'; const m = x.measureText(s), up = m.actualBoundingBoxAscent, dn = m.actualBoundingBoxDescent, k = Math.min((w * 0.95) / m.width, (h * 0.94) / (up + dn)); x.font = `700 ${100 * k}px 'Barlow Condensed'`; x.letterSpacing = `${3 * k}px`; x.fillText(s, w / 2, h / 2 + ((up - dn) * k) / 2); /* accents and tails included */ return textSdf(x.getImageData(0, 0, w, h).data, w, h);
 }
 let worker: Worker | null = null, seq = 0;
-export async function cast(o: { sex: Sex; values: Record<string, number>; height: number; label: string; small: boolean }, tick: (f: number) => void): Promise<Solid> {
-  const d = await loadBody(o.sex), s = (o.height * 0.92) / (d.height * 1000), g = sculpted(d, o.values, Math.max(0, (2 / s - 16) / 2000)), text = o.label ? await textMask(o.label, o.height) : null; worker?.terminate(); worker = new Worker(new URL('../statue/worker.ts', import.meta.url), { type: 'module' }); const id = ++seq, W = worker;
-  return new Promise((ok, no) => { W.onmessage = e => { if (e.data.id !== id) return; if (e.data.f !== undefined) tick(e.data.f); else { W.terminate(); if (e.data.error) no(new Error(e.data.error)); else ok(e.data.r); } }; W.onerror = e => { W.terminate(); no(new Error(e.message)); }; W.postMessage({ id, ...g, bodyHeight: d.height, height: o.height, cells: Math.round((o.small ? 240 : 320) * (o.height > 200 ? 1.25 : 1)), text }); });
+/** Strands and tips are thinner than a nozzle at statue size: hair grows a little along its normals (glasses are already sculpted for printing). `s`: print millimetres per real millimetre. */
+export function sturdy(pieces: Piece[], s: number): Piece[] {
+  const k = Math.min(5, Math.max(0, (1.5 / s - 12) / 2)) / 1000; if (!k) return pieces;
+  return pieces.map(p => { if (p.name.endsWith('-solid')) return p; const g = p.geometry.clone(), P = g.getAttribute('position').array as Float32Array, N = g.getAttribute('normal').array; for (let i = 0; i < P.length; i++) P[i] += N[i] * k; return { name: p.name, geometry: g }; });
+}
+/** body and head pieces as one job: they overlap, the solid builder joins them. The tallest point, hair included, sets the scale. */
+export function join(g: { positions: Float32Array; index: Uint32Array }, pieces: Piece[]) {
+  if (!pieces.length) return g; const P = [g.positions, ...pieces.map(p => p.geometry.getAttribute('position').array as Float32Array)], I = [g.index, ...pieces.map(p => p.geometry.getIndex()!.array as Uint32Array)], sum = (a: { length: number }[]) => a.reduce((s, x) => s + x.length, 0), positions = new Float32Array(sum(P)), index = new Uint32Array(sum(I)); let a = 0, b = 0;
+  P.forEach((p, k) => { positions.set(p, a); const v = a / 3; for (let i = 0; i < I[k].length; i++) index[b + i] = I[k][i] + v; a += p.length; b += I[k].length; }); return { positions, index };
+}
+export const tall = (p: Float32Array) => { let y = 0; for (let i = 1; i < p.length; i += 3) if (p[i] > y) y = p[i]; return y; };
+export async function cast(o: { sex: Sex; head: Head; values: Record<string, number>; height: number; label: string; small: boolean }, tick: (f: number) => void): Promise<Solid> {
+  const { data: d, pieces } = await dressed(o.sex, o.head, true), s = (o.height * 0.92) / (d.height * 1000), g = join(sculpted(d, o.values, Math.max(0, (2 / s - 16) / 2000)), sturdy(pieces, s)), text = o.label ? await textMask(o.label, o.height) : null; worker?.terminate(); worker = new Worker(new URL('../statue/worker.ts', import.meta.url), { type: 'module' }); const id = ++seq, W = worker;
+  return new Promise((ok, no) => { W.onmessage = e => { if (e.data.id !== id) return; if (e.data.f !== undefined) tick(e.data.f); else { W.terminate(); if (e.data.error) no(new Error(e.data.error)); else ok(e.data.r); } }; W.onerror = e => { W.terminate(); no(new Error(e.message)); }; W.postMessage({ id, ...g, bodyHeight: pieces.length ? tall(g.positions) : d.height, height: o.height, cells: Math.round((o.small ? 360 : 440) * (o.height > 200 ? 1.25 : 1)), text }); });
 }
 export function mesh(s: Solid, H: number, m: THREE.Material) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(s.positions, 3)); g.setIndex(new THREE.BufferAttribute(s.index, 1)); g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.scale.setScalar(1.9 / H); return o; }
 export const finish = (k: 'stone' | 'bronze') => new THREE.MeshStandardMaterial(k === 'bronze' ? { color: '#8a5a35', metalness: 0.9, roughness: 0.42 } : { color: '#d8d3ca', roughness: 0.8 });

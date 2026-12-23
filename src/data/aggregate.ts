@@ -44,11 +44,13 @@ export const GOALS: Goals = { chest: 10, shoulders: 10, biceps: 8, triceps: 8, f
 /** SCALE: sets per week that fill the body and the bars of a muscle without a goal */
 export const MAX_GOAL = 30, SCALE = 10, scaleOf = (goals: Goals, g: Group) => goals[g] || SCALE;
 export type Reference = { mode: 'top' } | { mode: 'target'; goals: Goals };
-/** 0..1 per muscle. "top": 1 = most trained muscle at the end of the period. "target": 1 = the weekly goal of that muscle, on average. */
+/** 0..1 per muscle. "top": 1 = topTotal sets, see clay(). "target": 1 = the weekly goal of that muscle, on average. */
 export function levels(c: Counts, ref: Reference, topTotal: number, weeks: number): Record<Group, number> {
   const r = {} as Record<Group, number>;
   for (const g of GROUPS) { const den = ref.mode === 'top' ? topTotal : scaleOf(ref.goals, g) * Math.max(1, weeks); r[g] = den > 0 ? Math.min(1, c[g].total / den) : 0; } return r;
 }
+/** Full size for a period, in sets. A period with more sets gives a bigger body; only the whole history reaches full size. The square root keeps short periods readable. */
+export const clay = (periodTop: number, allTop: number) => Math.sqrt(periodTop * Math.max(periodTop, allTop));
 export const top = (c: Counts) => Math.max(0, ...GROUPS.map(g => c[g].total));
 export const ranked = (c: Counts) => [...GROUPS].sort((a, b) => c[b].total - c[a].total);
 export const totalSets = (s: Series, a = 0, b = s.weeks.length - 1) => s.sets.slice(a, b + 1).reduce((x, y) => x + y, 0);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'meshoptimizer';
+import { BARE, dressed, TONES, type Head } from './head';
 
 export type Sex = 'male' | 'female';
 export interface BodyData {
@@ -18,7 +19,7 @@ async function read(sex: Sex): Promise<BodyData> {
   return parse(await res.arrayBuffer());
 }
 /** Minimal reader for our own glTF files (quantized + meshopt, one mesh). */
-export async function parse(buf: ArrayBuffer): Promise<BodyData> {
+export async function gltf(buf: ArrayBuffer) {
   await MeshoptDecoder.ready; const dv = new DataView(buf), jl = dv.getUint32(12, true);
   const js = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), base = 28 + jl;
   const view = (i: number) => {
@@ -26,7 +27,10 @@ export async function parse(buf: ArrayBuffer): Promise<BodyData> {
     MeshoptDecoder.decodeGltfBuffer(out, x.count, x.byteStride, new Uint8Array(buf, base + x.byteOffset, x.byteLength), x.mode);
     return out.buffer;
   };
-  const node = js.nodes[0], ex = node.extras, n = js.accessors[0].count as number;
+  return { js, view };
+}
+export async function parse(buf: ArrayBuffer): Promise<BodyData> {
+  const { js, view } = await gltf(buf), node = js.nodes[0], ex = node.extras, n = js.accessors[0].count as number;
   const P = new Uint16Array(view(0)), N = new Int16Array(view(1)), A = new Uint8Array(view(2)), B = new Int16Array(view(3)), C = new Uint8Array(view(4)), F = new Int16Array(view(5));
   const pos = new Float32Array(n * 3), s = node.scale[0] / 65535, t = node.translation as number[];
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = P[i * 4 + k] * s + t[k];
@@ -81,19 +85,24 @@ export class Body {
   };
   private cur = new Float32Array(18).fill(0); private goal = new Float32Array(18).fill(0);
   private goals = { sculpt: 1, anat: 0, dim: 0, heat: 1 };
-  look: Look = 'athlete';
+  look: Look = 'athlete'; private head: Head = BARE; private extras: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = []; private turn = 0;
   /** flat piece of cloth between the thighs, in the shade: without it one sees through the shorts */
   private gusset = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0a0a0b', side: THREE.DoubleSide }));
 
-  async load(sex: Sex) {
-    const d = await loadBody(sex); this.data = d;
+  async load(sex: Sex, head: Head = BARE) {
+    const n = ++this.turn, { data: d, pieces } = await dressed(sex, head); if (n !== this.turn) return this; this.data = d; this.head = head;
     if (!this.mesh) {
       this.mesh = new THREE.Mesh(d.geometry, this.material()); this.mesh.castShadow = this.mesh.receiveShadow = true;
       this.mesh.customDepthMaterial = this.depth(); this.group.add(this.mesh, this.gusset);
     } else this.mesh.geometry = d.geometry;
     const h = d.height, m = sex === 'male', lo = m ? 0.459 : 0.47, hi = 0.508; this.gusset.position.set(0, (lo + hi) / 2 * h, m ? -0.09 : -0.065); this.gusset.scale.set(0.045, (hi - lo) * h, 1);
+    this.extras.forEach(m => { this.group.remove(m); m.material.dispose(); });
+    this.extras = pieces.map(({ name, geometry }) => { const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true })); m.name = name; m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }); this.dress(); this.tint();
     return this;
   }
+  /** hair, beard and glasses follow the finish of the body */
+  private dress() { const s = this.look === 'stone' || this.look === 'bronze'; for (const m of this.extras) { const g = m.name === 'square' || m.name === 'round'; m.material.metalness = this.look === 'bronze' ? 0.9 : 0; m.material.roughness = this.look === 'bronze' ? 0.42 : s ? 0.78 : g ? 0.3 : 0.55; } }
+  refresh() { this.mesh.material.needsUpdate = true; this.extras.forEach(m => { m.material.needsUpdate = true; }); }
   /** values per zone, 0..1 relative to the chosen reference */
   setValues(v: Record<string, number>, instant = false) {
     this.data.zones.forEach((z, i) => { this.goal[i] = v[z] ?? 0; if (instant) this.cur[i] = this.goal[i]; });
@@ -107,7 +116,7 @@ export class Body {
     this.look = l; this.goals.anat = l === 'anatomy' ? 1 : 0; this.goals.heat = l === 'stone' || l === 'bronze' ? 0 : 1; this.u.uCloth.value = 1; this.u.uStone.value = l === 'stone' || l === 'bronze' ? 1 : 0;
     this.u.uBase.value.set(l === 'bronze' ? '#8a5a35' : l === 'stone' ? '#d8d3ca' : '#b3b5b9');
     const m = this.mesh.material; m.metalness = l === 'bronze' ? 0.9 : 0; m.roughness = l === 'bronze' ? 0.42 : l === 'stone' ? 0.78 : 0.58;
-    if (instant) { this.u.uAnat.value = this.goals.anat; this.u.uHeat.value = this.goals.heat; }
+    this.dress(); this.tint(); if (instant) { this.u.uAnat.value = this.goals.anat; this.u.uHeat.value = this.goals.heat; }
   }
   /** returns true while something is still moving */
   update(dt: number, reduced = false) {
@@ -123,6 +132,7 @@ export class Body {
     const u = this.u, g = u.uZ.value[this.data.zones.indexOf('glutes')], c = this.gusset.material.color; this.gusset.visible = u.uAnat.value < 0.5;
     if (u.uStone.value) c.copy(u.uBase.value).multiplyScalar(0.93); else c.copy(u.uClothC.value).multiplyScalar(0.5).add(new THREE.Color(g.x, g.y, g.z).multiplyScalar(0.4 * u.uHeat.value));
     c.multiplyScalar((u.uStone.value ? 0.3 : 0.22) * (1 - 0.8 * u.uDim.value)); // shade between the thighs
+    for (const m of this.extras) m.material.color.copy(u.uStone.value ? u.uBase.value : new THREE.Color(m.name === 'square' || m.name === 'round' ? '#0d0d0f' : TONES[this.head.tone])).multiplyScalar(1 - 0.8 * u.uDim.value);
   }
 
   /** sculpted surface position of a zone anchor, in world space */
@@ -160,7 +170,7 @@ export class Body {
         float isZ=step(.5,vZone);float fb=fibre(vF);
         vec3 ath=mix(uBase,vHeat,uHeat*isZ*smoothstep(0.,.17,belly)*(.70+.30*belly));
         ath*=1.-.38*max(cav,0.)+.16*max(-cav,0.);
-        vec3 tendon=vec3(.62,.58,.52);vec3 ana=mix(vHeat*.92+vec3(.03,.035,.045),tendon,(1.-smoothstep(.10,.55,belly))*.62)*mix(.62,1.22,fb);ana=mix(vec3(.30,.28,.27),ana,isZ);ana*=mix(.34,1.,smoothstep(.0,.75,edge))*(1.-.35*max(cav,0.));
+        float rim=smoothstep(0.,.10,belly);vec3 tendon=mix(uBase*.62,vec3(.62,.58,.52),rim);vec3 ana=mix(vHeat*.92+vec3(.03,.035,.045),tendon,(1.-smoothstep(.10,.55,belly))*.62)*mix(1.,mix(.62,1.22,fb),rim);ana*=mix(.34,1.,smoothstep(.0,.75,edge));ana=mix(uBase*.62,ana,isZ);ana*=1.-.35*max(cav,0.);
         vec3 col=mix(ath,ana,uAnat);
         vec3 fab=mix(uClothC,uClothC*.5+vHeat*.40,uHeat*isZ*smoothstep(.0,.12,belly)*.9);fab=mix(fab,uBase*.93,uStone);fab*=.94+.12*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)*.25))*(1.-uStone);
         col=mix(col,fab,cl);
