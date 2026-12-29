@@ -24,7 +24,7 @@ Something wrong or missing? Open an issue in this repository.
 ## What it does
 
 - **Body**: every muscle swells along its own belly according to its sets. Play the year back week by week, compare with a neutral body, pick the period: each one is drawn on the scale of your own history, so twelve weeks and two years do not look alike. Even at full size the body stays within what a drug-free lifter can look like.
-- **Your head**: every body starts without hair. In Statue you pick one of eight hairstyles, four hair colours, beard, glasses, or your own face from one photo. The same head then shows on the body, in the story and on the printed statue.
+- **Your head**: every body starts without hair. In Statue you pick one of eight hairstyles, four hair colours, beard, glasses, or your own face: a guided camera takes one picture from the front and one from the side. The same head then shows on the body, in the story and on the printed statue.
 - **Twelve months, twelve bodies**: one small body per calendar month, all on one scale, with the same numbers in a table. Pick two months to put them side by side.
 - **Hidden in your log**: up to three findings, each about a different muscle, with the chart that proves it. More sets without more strength. More strength without more sets. A muscle that works without ever being named. One always left for the end of the session. Two opposite muscles far apart. One that dropped lately. Nothing is said before eight sessions.
 - **Does the work pay?**: change in weekly sets next to change in estimated strength, muscle by muscle, between two periods.
@@ -52,7 +52,7 @@ The shape shows training volume. It is not the user's real body.
 
 Sessions go from the Hevy API to the browser and are never stored. The four functions in `api/oauth` only swap the OAuth code and refresh the token. Tokens live in HttpOnly cookies. Scopes: `read-workout`, `read-exercise`, `read-profile`.
 
-A face photo is read in the browser by two small networks served by the site itself. It is neither sent nor kept: only 468 points and a small grey print of the features (256 x 336 pixels) stay in local storage, until the visitor removes them.
+Face photos are read in the browser: the front by two small networks served by the site itself, the side by an outline search (`src/face/outline.ts`) that the visitor checks by dragging six points. They are neither sent nor kept: only 468 points, six profile points and a small grey print of the features (256 x 336 pixels) stay in local storage, until the visitor removes them.
 
 The browser also keeps the settings and the date of the last session read, to show what is new.
 

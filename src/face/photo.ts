@@ -26,6 +26,12 @@ async function upright(c: HTMLCanvasElement) {
   const o = document.createElement('canvas'); o.width = o.height = FRAME; const g = o.getContext('2d')!; g.fillStyle = '#8a8d92'; g.fillRect(0, 0, FRAME, FRAME); lay(g);
   try { const q = (await read(o)).p, gap = Math.hypot(q[14 * 3] - q[13 * 3], q[14 * 3 + 1] - q[13 * 3 + 1]) / Math.hypot(q[291 * 3] - q[61 * 3], q[291 * 3 + 1] - q[61 * 3 + 1]); if (gap > 0.45) throw new PhotoError('open'); return { q, lay }; } finally { o.width = o.height = 0; }
 }
+/** quick look at one frame of the camera: place and width of the face (parts of the frame), pose, mouth, light */
+export async function glance(c: HTMLCanvasElement) {
+  const F = (await (await engine()).detect(c)).face.filter(f => f.mesh?.length >= 468).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]), none = { n: 0, x: 0, y: 0, w: 0, turn: 0, roll: 0, open: 0, light: 0, uneven: 0 }; if (!F.length) return none;
+  const m = F[0].mesh, p = m.slice(0, 468).flatMap(([a, b, d]) => [a, -b, -(d ?? 0) * DEEP * Math.hypot(m[454][0] - m[234][0], m[454][1] - m[234][1])]), d = (i: number, j: number) => Math.hypot(m[i][0] - m[j][0], m[i][1] - m[j][1]), g = c.getContext('2d')!, r = d(234, 454) * 0.09, tone = (i: number) => { const s = Math.max(2, Math.round(r)), q = g.getImageData(Math.round(m[i][0] - s / 2), Math.round(m[i][1] - s / 2), s, s).data; let v = 0; for (let k = 0; k < q.length; k += 4) v += 0.3 * q[k] + 0.59 * q[k + 1] + 0.11 * q[k + 2]; return v / (q.length / 4) / 255; }, a = tone(50), b = tone(280);
+  return { n: F.filter(f => f.box[2] * f.box[3] > 0.4 * F[0].box[2] * F[0].box[3]).length, x: (m[234][0] + m[454][0]) / 2 / c.width, y: (m[10][1] + m[152][1]) / 2 / c.height, w: d(234, 454) / c.width, turn: turn(p), roll: Math.atan2(m[263][1] - m[33][1], m[263][0] - m[33][0]), open: d(13, 14) / d(61, 291), light: (a + b) / 2, uneven: Math.abs(a - b) / Math.max(0.02, Math.max(a, b)) };
+}
 export const detect = async (c: HTMLCanvasElement, strict = true) => strict ? (await upright(c)).q : (await read(c)).p;
 /** What the statue keeps of a photo: the shape of the face, and a small grey print of its features. */
 export async function likeness(c: HTMLCanvasElement) { const { q, lay } = await upright(c), { grey, skin } = imprint(lay, q); return { face: trace(grey, shape(q)), skin }; }

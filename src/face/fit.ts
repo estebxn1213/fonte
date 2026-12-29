@@ -1,4 +1,4 @@
-import * as THREE from 'three'; import { OVAL } from './frame';
+import * as THREE from 'three'; import { OVAL } from './frame'; import { ahead, AT, spread } from './side';
 /** Reference of one of our heads. seen: what the detector finds on a picture of it; at: where those points sit on the mesh. Metres, 468 x 3. */
 export interface FaceRef { seen: number[]; at: number[] }
 export interface Field { c: Float64Array; w: Float64Array; n: number }
@@ -27,12 +27,16 @@ export function closeMouth(u: Float64Array, r: ArrayLike<number>) {
   const d = (p: ArrayLike<number>, i: number, j: number) => Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1]), wide = d(u, 61, 291), t = Math.min(1, Math.max(0, (d(u, 13, 14) / wide - 0.03) / 0.07)), k = t * t * (3 - 2 * t); if (!k) return u; const lim = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), mid = (p: ArrayLike<number>) => [(p[61 * 3] + p[291 * 3]) / 2, (p[13 * 3 + 1] + p[14 * 3 + 1]) / 2, (p[13 * 3 + 2] + p[14 * 3 + 2]) / 2], a = mid(u), b = mid(r), sx = lim(wide / d(r, 61, 291), 0.88, 1.1);
   for (const [L, s] of [[UPPER, lim(d(u, 0, 13) / d(r, 0, 13), 0.7, 1.4)], [LOWER, lim(d(u, 17, 14) / d(r, 17, 14), 0.7, 1.4)]] as [number[], number][]) for (const i of L) for (let c = 0; c < 3; c++) { const v = a[c] + (r[i * 3 + c] - b[c]) * (c === 0 ? sx : c === 1 ? s : 1); u[i * 3 + c] += (v - u[i * 3 + c]) * k; } return u;
 }
-/** Smooth displacement of space that carries our face onto the photographed one. It fades out before the ears and the back of the skull. */
-export function field(ref: FaceRef, face: ArrayLike<number>): Field {
+/** Smooth displacement of space that carries our face onto the photographed one. It fades out before the ears and the back of the skull. `side`: the outline measured on a second picture, which decides alone how far the middle of the face comes forward. */
+export function field(ref: FaceRef, face: ArrayLike<number>, side: ArrayLike<number> | null = null): Field {
   const u = closeMouth(align(Array.from(face, v => v / 10000), ref.seen), ref.seen), c = Float64Array.from(ref.at), d = new Float64Array(N * 3);
   for (let i = 0; i < N; i++) { const far = Math.min(1, Math.max(0, (Math.abs(c[i * 3]) - 0.042) / 0.018)), edge = 1 - 0.85 * far, v = [0, 1, 2].map(k => (u[i * 3 + k] - ref.seen[i * 3 + k]) * (k === 2 ? DEPTH * edge : RIM.has(i) ? GAIN : 1)), l = Math.hypot(...v), m = l > 0 ? LIMIT * Math.tanh(l / LIMIT) / l : 0; for (let k = 0; k < 3; k++) d[i * 3 + k] = v[k] * m; }
-  const A = new Float64Array(N * N); for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) A[i * N + j] = phi(Math.hypot(c[i * 3] - c[j * 3], c[i * 3 + 1] - c[j * 3 + 1], c[i * 3 + 2] - c[j * 3 + 2])) + (i === j ? SOFT : 0);
-  solve(A, N, d, 3); return { c, w: d, n: N };
+  const near = (i: number, j: number) => phi(Math.hypot(c[i * 3] - c[j * 3], c[i * 3 + 1] - c[j * 3 + 1], c[i * 3 + 2] - c[j * 3 + 2])), go = () => { const A = new Float64Array(N * N), w = d.slice(); for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) A[i * N + j] = near(i, j) + (i === j ? SOFT : 0); solve(A, N, w, 3); return w; };
+  if (!side) return { c, w: go(), n: N };
+  const want = ahead(side, c, AT.map(i => c[i * 3 + 1] + d[i * 3 + 1])), ask = want.slice(), flat = d.slice(); let w = d;
+  // the smooth field rounds off a narrow nose: ask for more until the six places are where they were measured
+  for (let it = 0; it < 4; it++) { const f = spread(ask, c); for (let i = 0; i < N; i++) { const [v, k] = f(c[i * 3], c[i * 3 + 1]); d[i * 3 + 2] = flat[i * 3 + 2] * (1 - k) + v * k; } w = go(); AT.forEach((i, k) => { let z = 0; for (let j = 0; j < N; j++) z += w[j * 3 + 2] * near(i, j); ask[k] = Math.max(-0.02, Math.min(0.02, ask[k] + want[k] - z)); }); }
+  return { c, w, n: N };
 }
 /** Same mesh with its vertices carried by the field; normals follow exactly, through the Jacobian. */
 export function bend(g: THREE.BufferGeometry, F: Field) {

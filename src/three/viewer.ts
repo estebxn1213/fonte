@@ -50,6 +50,12 @@ export class Viewer {
   still(w: number, h: number, slot: Omit<Slot, 'rect'>, cam: Omit<Cam, 'z'>) {
     const f = this.film(w, h, slot.body); f.draw(slot.yaw, cam); const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d')!.drawImage(f.canvas, 0, 0); f.end(); return out;
   }
+  /** picture of the cast statue alone, on nothing */
+  portrait(w: number, h: number, cam: Omit<Cam, 'z'>) {
+    const src = this.extra as THREE.Mesh | null; if (!src) return null; const rt = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rt.setSize(w, h); rt.toneMapping = this.renderer.toneMapping; rt.toneMappingExposure = this.renderer.toneMappingExposure; rt.shadowMap.enabled = true; rt.shadowMap.type = THREE.PCFShadowMap;
+    const sc = new THREE.Scene(), st = new Studio(sc, rt), mat = (src.material as THREE.Material).clone(), m = new THREE.Mesh(src.geometry.clone(), mat), eye = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60), z = this.zoom; m.position.copy(src.position); m.rotation.copy(src.rotation); m.scale.copy(src.scale); m.castShadow = m.receiveShadow = true; st.floor.visible = false; sc.add(m); this.zoom = 1; const { c, t } = this.place({ body: 0, yaw: 0, rect: [0, 0, w, h] }, eye, { ...cam, z: 0 }); this.zoom = z; st.follow(c, t); rt.render(sc, c);
+    const o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d')!.drawImage(rt.domElement, 0, 0); m.geometry.dispose(); mat.dispose(); rt.dispose(); rt.forceContextLoss(); return o;
+  }
   /** a second set for one body: draws frames of any size while the page itself stands still */
   film(w: number, h: number, body: 0 | 1 = 0) {
     const rt = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rt.setSize(w, h); rt.toneMapping = this.renderer.toneMapping; rt.toneMappingExposure = this.renderer.toneMappingExposure; rt.shadowMap.enabled = true; rt.shadowMap.type = THREE.PCFShadowMap;
