@@ -1,8 +1,10 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { OVAL } from './frame';
 /** Reference of one of our heads. seen: what the detector finds on a picture of it; at: where those points sit on the mesh. Metres, 468 x 3. */
 export interface FaceRef { seen: number[]; at: number[] }
 export interface Field { c: Float64Array; w: Float64Array; n: number }
-const N = 468, REACH = 0.075, SOFT = 0.04, LIMIT = 0.016, DEPTH = 0.85;
+const N = 468, REACH = 0.075, SOFT = 0.015, LIMIT = 0.022, DEPTH = 0.85;
+/** the smooth field rounds off what is asked at the edge of the face: the jaw is pushed further, to land where the photo has it */
+const GAIN = 1.4, RIM = new Set<number>(OVAL);
 /** Best rotation, scale and shift of `p` onto `q` (Horn, quaternion by power iteration): removes pose, distance and size of the photo. */
 export function align(p: ArrayLike<number>, q: ArrayLike<number>) {
   const n = p.length / 3, a = [0, 0, 0], b = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { a[k] += p[i * 3 + k] / n; b[k] += q[i * 3 + k] / n; }
@@ -12,6 +14,11 @@ export function align(p: ArrayLike<number>, q: ArrayLike<number>) {
   const [w, x, y, z] = e, R = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
   let num = 0; for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) num += R[k * 3 + j] * S[j * 3 + k]; const s = num / sp, out = new Float64Array(n * 3);
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = b[k] + s * (R[k * 3] * (p[i * 3] - a[0]) + R[k * 3 + 1] * (p[i * 3 + 1] - a[1]) + R[k * 3 + 2] * (p[i * 3 + 2] - a[2])); return out;
+}
+/** Symmetric system by Cholesky, answer written over D (m columns). Only the lower half of A is read. */
+export function solve(A: Float64Array, N: number, D: Float64Array, m: number) {
+  for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) { let s = A[i * N + j]; for (let k = 0; k < j; k++) s -= A[i * N + k] * A[j * N + k]; A[i * N + j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / A[j * N + j]; }
+  for (let k = 0; k < m; k++) { for (let i = 0; i < N; i++) { let s = D[i * m + k]; for (let j = 0; j < i; j++) s -= A[i * N + j] * D[j * m + k]; D[i * m + k] = s / A[i * N + i]; } for (let i = N - 1; i >= 0; i--) { let s = D[i * m + k]; for (let j = i + 1; j < N; j++) s -= A[j * N + i] * D[j * m + k]; D[i * m + k] = s / A[i * N + i]; } }
 }
 const phi = (r: number) => { const t = 1 - r / REACH; return t <= 0 ? 0 : t ** 4 * (4 * r / REACH + 1); };
 const UPPER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 76, 184, 74, 73, 72, 11, 302, 303, 304, 408, 306, 62, 183, 42, 41, 38, 12, 268, 271, 272, 407, 292, 78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], LOWER = [146, 91, 181, 84, 17, 314, 405, 321, 375, 77, 90, 180, 85, 16, 315, 404, 320, 307, 96, 89, 179, 86, 15, 316, 403, 319, 325, 95, 88, 178, 87, 14, 317, 402, 318, 324];
@@ -23,11 +30,9 @@ export function closeMouth(u: Float64Array, r: ArrayLike<number>) {
 /** Smooth displacement of space that carries our face onto the photographed one. It fades out before the ears and the back of the skull. */
 export function field(ref: FaceRef, face: ArrayLike<number>): Field {
   const u = closeMouth(align(Array.from(face, v => v / 10000), ref.seen), ref.seen), c = Float64Array.from(ref.at), d = new Float64Array(N * 3);
-  for (let i = 0; i < N; i++) { const far = Math.min(1, Math.max(0, (Math.abs(c[i * 3]) - 0.042) / 0.018)), edge = 1 - 0.85 * far, v = [0, 1, 2].map(k => (u[i * 3 + k] - ref.seen[i * 3 + k]) * (k === 2 ? DEPTH * edge : 1)), l = Math.hypot(...v), m = l > 0 ? LIMIT * Math.tanh(l / LIMIT) / l : 0; for (let k = 0; k < 3; k++) d[i * 3 + k] = v[k] * m; }
+  for (let i = 0; i < N; i++) { const far = Math.min(1, Math.max(0, (Math.abs(c[i * 3]) - 0.042) / 0.018)), edge = 1 - 0.85 * far, v = [0, 1, 2].map(k => (u[i * 3 + k] - ref.seen[i * 3 + k]) * (k === 2 ? DEPTH * edge : RIM.has(i) ? GAIN : 1)), l = Math.hypot(...v), m = l > 0 ? LIMIT * Math.tanh(l / LIMIT) / l : 0; for (let k = 0; k < 3; k++) d[i * 3 + k] = v[k] * m; }
   const A = new Float64Array(N * N); for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) A[i * N + j] = phi(Math.hypot(c[i * 3] - c[j * 3], c[i * 3 + 1] - c[j * 3 + 1], c[i * 3 + 2] - c[j * 3 + 2])) + (i === j ? SOFT : 0);
-  for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) { let s = A[i * N + j]; for (let k = 0; k < j; k++) s -= A[i * N + k] * A[j * N + k]; A[i * N + j] = i === j ? Math.sqrt(Math.max(s, 1e-12)) : s / A[j * N + j]; }
-  for (let k = 0; k < 3; k++) { for (let i = 0; i < N; i++) { let s = d[i * 3 + k]; for (let j = 0; j < i; j++) s -= A[i * N + j] * d[j * 3 + k]; d[i * 3 + k] = s / A[i * N + i]; } for (let i = N - 1; i >= 0; i--) { let s = d[i * 3 + k]; for (let j = i + 1; j < N; j++) s -= A[j * N + i] * d[j * 3 + k]; d[i * 3 + k] = s / A[i * N + i]; } }
-  return { c, w: d, n: N };
+  solve(A, N, d, 3); return { c, w: d, n: N };
 }
 /** Same mesh with its vertices carried by the field; normals follow exactly, through the Jacobian. */
 export function bend(g: THREE.BufferGeometry, F: Field) {

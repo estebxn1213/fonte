@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { BARE, dressed, TONES, type Head } from './head'; import { FULL } from '../face/frame';
+import { BARE, dressed, TONES, type Head } from './head'; import { FULL } from '../face/frame'; import type { Print } from '../face/print';
 
 export type Sex = 'male' | 'female';
 export interface BodyData {
-  geometry: THREE.BufferGeometry; zones: string[]; height: number; skin?: THREE.Texture;
+  geometry: THREE.BufferGeometry; zones: string[]; height: number; skin?: Print;
   /** centre and outward normal of each zone, left side of the body (x > 0) */
   anchors: Record<string, { p: THREE.Vector3; n: THREE.Vector3 }>;
 }
@@ -90,7 +90,7 @@ export class Body {
   private gusset = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#0a0a0b', side: THREE.DoubleSide }));
 
   async load(sex: Sex, head: Head = BARE) {
-    const n = ++this.turn, { data: d, pieces } = await dressed(sex, head); if (n !== this.turn) return this; this.data = d; this.head = head; this.u.uFace.value = d.skin ? 1 : 0; this.u.uPrint.value = d.skin ?? null;
+    const n = ++this.turn, { data: d, pieces } = await dressed(sex, head); if (n !== this.turn) return this; this.data = d; this.head = head; this.u.uFace.value = d.skin ? 1 : 0; this.u.uPrint.value = d.skin?.texture ?? null;
     if (!this.mesh) {
       this.mesh = new THREE.Mesh(d.geometry, this.material()); this.mesh.castShadow = this.mesh.receiveShadow = true;
       this.mesh.customDepthMaterial = this.depth(); this.group.add(this.mesh, this.gusset);
@@ -169,6 +169,7 @@ export class Body {
       float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
       float fibre(vec2 p){float w=max(length(dFdx(p)),length(dFdy(p)));float a=vn(p*260.),b=vn(p*620.+7.),c=vn(p*95.+3.);return .5+(c-.5)*.55*smoothstep(1.,.3,w*95.)+(a-.5)*.75*smoothstep(1.,.3,w*260.)+(b-.5)*.45*smoothstep(1.,.3,w*620.);}
+      vec3 slope(vec3 p,vec3 n,float hx,float hy,float fd){vec3 sx=dFdx(p),sy=dFdy(p);vec3 r1=cross(sy,n),r2=cross(n,sx);float d=dot(sx,r1);d*=fd;return normalize(abs(d)*n-sign(d)*(hx*r1+hy*r2));}
       vec3 bump(vec3 p,vec3 n,float h,float k,float fd){vec3 sx=dFdx(p),sy=dFdy(p);vec3 r1=cross(sy,n),r2=cross(n,sx);float d=dot(sx,r1);d*=fd;vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize(abs(d)*n-g);}
       ` + s.fragmentShader
         .replace('#include <color_fragment>', `
@@ -181,12 +182,13 @@ export class Body {
         vec3 col=mix(ath,ana,uAnat);
         vec3 fab=mix(uClothC,uClothC*.5+vHeat*.40,uHeat*isZ*smoothstep(.0,.12,belly)*.9);fab=mix(fab,uBase*.93,uStone);fab*=.94+.12*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)*.25))*(1.-uStone);
         col=mix(col,fab,cl);
-        if(uFace>.5&&vU.z>.001)col*=mix(1.,pow(clamp(texture2D(uPrint,vU.xy).r*${FULL.toFixed(1)},.2,1.06),2.2),vU.z);
+        if(uFace>.5&&vU.z>.001)col*=mix(1.,pow(texture2D(uPrint,vU.xy).r*${FULL.toFixed(1)},2.2),vU.z*mix(1.,.35,uStone));
         float sw_=max(fwidth(vSel),.02);float sel=smoothstep(.5-sw_,.5+sw_,vSel);col=mix(col,mix(vec3(dot(col,vec3(.3,.6,.1))),col,.45)*.20,(1.-sel*smoothstep(0.,.05,edge)*smoothstep(.0,.07,belly))*uDim);float ew=max(fwidth(edge),.004);float line=sel*uDim*smoothstep(.04,.12,belly)*smoothstep(.02,.02+ew*2.,edge)*(1.-smoothstep(.09,.09+ew*2.,edge));col=mix(col,vec3(1.),line);
         diffuseColor.rgb=col;`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness;roughnessFactor=mix(roughnessFactor,.44,uAnat*smoothstep(.1,.6,belly));roughnessFactor=mix(roughnessFactor,.9,cl*(1.-uStone));`)
         .replace('#include <normal_fragment_maps>', `
-        {float amp=mix(.00010*isZ*belly*(1.-cl)*(1.-uStone),.00042*isZ,uAnat);normal=bump(-vViewPosition,normal,fb,amp,faceDirection);}`)
+        {float amp=mix(.00010*isZ*belly*(1.-cl)*(1.-uStone),.00042*isZ,uAnat);normal=bump(-vViewPosition,normal,fb,amp,faceDirection);}
+        if(uFace>.5&&vU.z>.001){vec2 g=(texture2D(uPrint,vU.xy).gb*255.-127.5)/63.5*vU.z*mix(1.,1.5,uStone);vec2 mx=dFdx(vU.xy)*vec2(.16,-.21),my=dFdy(vU.xy)*vec2(.16,-.21);normal=slope(-vViewPosition,normal,dot(g,mx),dot(g,my),faceDirection);}`)
         .replace('#include <aomap_fragment>', `
         float ao=mix(1.,occ,.92);reflectedLight.indirectDiffuse*=ao;reflectedLight.indirectSpecular*=ao*ao;reflectedLight.directDiffuse*=mix(.45,1.,smoothstep(0.,.75,occ));reflectedLight.directSpecular*=mix(.2,1.,smoothstep(.1,.8,occ));`);
     };

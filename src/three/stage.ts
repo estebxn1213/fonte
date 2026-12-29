@@ -8,16 +8,18 @@ export function makeRenderer(canvas?: HTMLCanvasElement, opts: THREE.WebGLRender
 }
 /** Studio: one key light, one weak fill, two rim lights that follow the camera, contact shadow on the floor. */
 export class Studio {
-  readonly rig = new THREE.Group(); readonly floor: THREE.Group; private wide = 1; key: THREE.DirectionalLight;
+  readonly rig = new THREE.Group(); readonly floor: THREE.Group; private wide = 1; key: THREE.DirectionalLight; private lights: THREE.DirectionalLight[] = [];
   constructor(readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer, { shadow = 2048 } = {}) {
     const p = new THREE.PMREMGenerator(renderer); scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.2; p.dispose();
     const t = new THREE.Object3D(); t.position.set(0, 1, 0); this.rig.add(t);
     const L = (c: string, i: number, x: number, y: number, z: number) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); l.target = t; this.rig.add(l); return l; };
     this.key = L('#fff8f1', 3.3, -2.4, 3.3, 1.7); const k = this.key; k.castShadow = true; k.shadow.mapSize.set(shadow, shadow);
     Object.assign(k.shadow.camera, { left: -1.15, right: 1.15, top: 1.25, bottom: -1.25, near: 0.5, far: 8 }); k.shadow.bias = -0.0003; k.shadow.normalBias = 0.018; k.shadow.radius = 5;
-    L('#9db4e6', 0.38, 2.6, 0.9, 2.4); L('#ffffff', 5.2, 1.9, 2.1, -1.9); L('#ffffff', 2.6, -2.2, 2.0, -1.8);
+    this.lights = [k, L('#9db4e6', 0.38, 2.6, 0.9, 2.4), L('#ffffff', 5.2, 1.9, 2.1, -1.9), L('#ffffff', 2.6, -2.2, 2.0, -1.8)];
     scene.add(this.rig); this.floor = floor(); scene.add(this.floor);
   }
+  /** softer, more frontal light for a head seen close: the features show on both sides. 0 is the light of the body */
+  portrait(k: number) { const a = [3.3, 0.38, 5.2, 2.6], b = [2.3, 1.15, 1.5, 0.9]; this.lights.forEach((l, i) => { l.intensity = a[i] + (b[i] - a[i]) * k; }); this.key.position.set(-2.4 + 0.7 * k, 3.3 - 0.9 * k, 1.7 + 1.3 * k); this.scene.environmentIntensity = 0.2 + 0.22 * k; }
   /** shrink the lit disc so it fades out inside a narrow frame instead of being cut; `half` is the visible half width in metres */
   fitFloor(half: number) { const s = Math.min(1, half * 0.92 / 0.56); if (s !== this.wide) { this.wide = s; this.floor.children[0].scale.set(s, s, 1); } }
   follow(cam: THREE.Camera, target: THREE.Vector3) { this.rig.rotation.y = Math.atan2(cam.position.x - target.x, cam.position.z - target.z); }

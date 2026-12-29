@@ -19,12 +19,10 @@ export async function piece(buf: ArrayBuffer) {
 export const pieceNames = (h: Head, solid = false) => [...(h.hair !== 'none' ? [h.hair] : []), ...(h.beard ? ['beard'] : []), ...(h.glasses !== 'none' ? [h.glasses + (solid ? '-solid' : '')] : [])];
 
 let last: { key: string; job: Promise<BodyData> } | null = null; const worn = new WeakMap<THREE.BufferGeometry, { f: number[]; g: THREE.BufferGeometry }>();
-/** how deep the dark lines of a face are cut, in metres */
-const CUT = 0.0007;
-/** Body and head pieces of one person. `cut`: deeper lines for a small print. A photo moves the same field over skin, hair, beard and glasses, so they stay together. `solid`: glasses filled up to the face, for printing. */
-export async function dressed(sex: Sex, h: Head, solid = false, cut = CUT): Promise<Dressed> {
+/** Body and head pieces of one person. A photo moves the same field over skin, hair, beard and glasses, so they stay together. `solid`: glasses filled up to the face, for printing. */
+export async function dressed(sex: Sex, h: Head, solid = false): Promise<Dressed> {
   const names = pieceNames(h, solid), [d, ...G] = await Promise.all([loadBody(sex), ...names.map(n => load(`${sex}-${n}`))]); if (!h.face) return { data: d, pieces: G.map((geometry, i) => ({ name: names[i], geometry })) };
-  const [{ field, bend }, { engrave, print }, refs] = await Promise.all([import('../face/fit'), import('../face/print'), import('../face/ref.json')]), ref = (refs.default as unknown as Record<Sex, FaceRef>)[sex], F = field(ref, h.face), key = `${sex}${cut}${h.face.join()}${h.skin}`, face = h.face, skin = h.skin ? await print(h.skin).catch(() => null) : null;
-  if (last?.key !== key) last = { key, job: Promise.resolve().then(() => { const g = bend(d.geometry, F); return skin ? { ...d, geometry: engrave(g, d.geometry, ref, face, skin, cut), skin: skin.texture } : { ...d, geometry: g }; }) };
+  const [{ field, bend }, { lay, print }, refs] = await Promise.all([import('../face/fit'), import('../face/print'), import('../face/ref.json')]), ref = (refs.default as unknown as Record<Sex, FaceRef>)[sex], skin = h.skin ? await print(h.skin, h.face).catch(e => { console.error(e); return null; }) : null, face = skin?.face ?? h.face, F = field(ref, face), key = `${sex}${h.face.join()}${h.skin}`;
+  if (last?.key !== key) last = { key, job: Promise.resolve().then(() => { const g = bend(d.geometry, F); return skin ? { ...d, geometry: lay(g, d.geometry, ref, face), skin } : { ...d, geometry: g }; }) };
   return { data: await last.job, pieces: G.map((g, i) => { let w = worn.get(g); if (!w || w.f !== h.face) worn.set(g, w = { f: h.face!, g: bend(g, F) }); return { name: names[i], geometry: w.g }; }) };
 }

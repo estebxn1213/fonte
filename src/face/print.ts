@@ -1,13 +1,21 @@
-import * as THREE from 'three'; import type { FaceRef } from './fit'; import { FULL, OVAL, PRINT } from './frame'; import tri from './tri.json';
-export interface Print { texture: THREE.Texture; at(u: number, v: number): number }
-let last: { s: string; job: Promise<Print> } | null = null;
-export function print(s: string) { if (last?.s !== s) last = { s, job: open(s) }; return last.job; }
-async function open(s: string): Promise<Print> {
-  const im = new Image(); im.src = s; await im.decode(); const { w, h } = PRINT, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, one = new Uint8Array(w * h); for (let i = 0; i < one.length; i++) one[i] = d[i * 4];
-  const texture = new THREE.DataTexture(one, w, h, THREE.RedFormat); texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.generateMipmaps = true; texture.anisotropy = 4; texture.unpackAlignment = 1; texture.needsUpdate = true;
-  const p = (x: number, y: number) => one[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
-  return { texture, at(u, v) { const x = u * w - 0.5, y = v * h - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j; return ((p(i, j) * (1 - a) + p(i + 1, j) * a) * (1 - b) + (p(i, j + 1) * (1 - a) + p(i + 1, j + 1) * a) * b) / 255 * FULL; } };
+import * as THREE from 'three'; import type { FaceRef } from './fit'; import { draw, type Drawn } from './draw'; import { FULL, OVAL, PRINT } from './frame'; import { trace } from './trace'; import tri from './tri.json';
+/** `tone` multiplies the colour of the skin, `cut` is the relief of a print in millimetres. `face`: the points it was drawn for. */
+export interface Print { texture: THREE.Texture; face: number[]; tone(u: number, v: number): number; cut(u: number, v: number): number }
+let last: { s: string; f: number[]; job: Promise<Print> } | null = null;
+export function print(s: string, f: number[]) { if (last?.s !== s || last.f !== f) last = { s, f, job: open(s, f) }; return last.job; }
+async function open(s: string, f: number[]): Promise<Print> {
+  const im = new Image(); im.src = s; await im.decode(); const { w, h } = PRINT, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true })!; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, grey = { w, h, d: Float32Array.from({ length: w * h }, (_, i) => d[i * 4] / 255 * FULL) }; c.width = c.height = 0;
+  return finish(draw(grey, im.naturalWidth < w ? f = trace(grey, f) : f), f); // prints saved before the points were set on the picture
 }
+/** The drawing as a texture: tone, then the two slopes of the relief, for light that turns with the head. */
+export function finish({ w, h, tone, lift, cut }: Drawn, face: number[]): Print {
+  const px = new Uint8Array(w * h * 4), k = w / (PRINT.x / 5) / 2; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) { px[i * 4] = Math.round(255 * Math.min(1, Math.max(0, tone[i] / FULL))); px[i * 4 + 1] = byte((lift[x < w - 1 ? i + 1 : i] - lift[x ? i - 1 : i]) * k); px[i * 4 + 2] = byte((lift[y ? i - w : i] - lift[y < h - 1 ? i + w : i]) * k); px[i * 4 + 3] = 255; }
+  const texture = new THREE.DataTexture(px, w, h, THREE.RGBAFormat); texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.generateMipmaps = true; texture.anisotropy = 4; texture.needsUpdate = true;
+  const read = (a: Float32Array) => (u: number, v: number) => { const x = Math.min(w - 1.001, Math.max(0, u * w - 0.5)), y = Math.min(h - 1.001, Math.max(0, v * h - 0.5)), i = Math.floor(x), j = Math.floor(y), p = x - i, q = y - j, o = j * w + i; return (a[o] * (1 - p) + a[o + 1] * p) * (1 - q) + (a[o + w] * (1 - p) + a[o + w + 1] * p) * q; };
+  return { texture, face, tone: read(tone), cut: read(cut) };
+}
+/** slope stored in a byte: 128 is flat, the ends are 2 in 1 */
+const byte = (s: number) => Math.round(127.5 + 63.5 * Math.min(2, Math.max(-2, s)));
 interface Seat { v: Uint32Array; t: Uint16Array; b: Float32Array; w: Float32Array }
 const seats = new WeakMap<FaceRef, Seat>();
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -17,7 +25,7 @@ function seat(g: THREE.BufferGeometry, ref: FaceRef): Seat {
   for (let k = 0; k < T; k++) { const [i, j, l] = [tri[k * 3], tri[k * 3 + 1], tri[k * 3 + 2]]; box.set([Math.min(X(i), X(j), X(l)), Math.max(X(i), X(j), X(l)), Math.min(Y(i), Y(j), Y(l)), Math.max(Y(i), Y(j), Y(l))], k * 4); }
   for (let n = 0; n < P.count; n++) {
     const x = P.getX(n), y = P.getY(n), z = P.getZ(n); if (y < y0 || y > y1 || Math.abs(x) > x1 || z < -0.05) continue; let edge = 1e9; for (let i = 0; i < OVAL.length; i++) { const a = OVAL[i], c = OVAL[(i + 1) % OVAL.length], dx = X(c) - X(a), dy = Y(c) - Y(a), s = Math.min(1, Math.max(0, ((x - X(a)) * dx + (y - Y(a)) * dy) / (dx * dx + dy * dy || 1))); edge = Math.min(edge, Math.hypot(x - X(a) - s * dx, y - Y(a) - s * dy)); }
-    const f = step(0.004, 0.02, edge) * step(0.1, 0.45, N.getZ(n)) * (1 - step(0.0015, 0.0085, y - brow(x))); if (!f && y > brow(x) + 0.02) continue;
+    const f = step(0.004, 0.02, edge) * step(0.1, 0.45, N.getZ(n)) * (1 - step(0.004, 0.02, y - brow(x))); if (!f && y > brow(x) + 0.03) continue;
     let best = 1e9, bt = -1, bb = [0, 0, 0]; for (let k = 0; k < T; k++) {
       if (x < box[k * 4] - 0.003 || x > box[k * 4 + 1] + 0.003 || y < box[k * 4 + 2] - 0.003 || y > box[k * 4 + 3] + 0.003) continue; const i = tri[k * 3], j = tri[k * 3 + 1], l = tri[k * 3 + 2], D = (Y(j) - Y(l)) * (X(i) - X(l)) + (X(l) - X(j)) * (Y(i) - Y(l)); if (Math.abs(D) < 1e-10) continue;
       let p = ((Y(j) - Y(l)) * (x - X(l)) + (X(l) - X(j)) * (y - Y(l))) / D, q = ((Y(l) - Y(i)) * (x - X(l)) + (X(i) - X(l)) * (y - Y(l))) / D, r = 1 - p - q; const out = p < 0 || q < 0 || r < 0; if (out) { p = Math.max(0, p); q = Math.max(0, q); r = Math.max(0, r); const s = p + q + r; p /= s; q /= s; r /= s; }
@@ -27,15 +35,9 @@ function seat(g: THREE.BufferGeometry, ref: FaceRef): Seat {
   }
   const s = { v: Uint32Array.from(v), t: Uint16Array.from(t), b: Float32Array.from(b), w: Float32Array.from(w) }; seats.set(ref, s); return s;
 }
-/** Lays the print on a head already bent to the photo: place in the print and strength for each vertex, and the dark lines cut in by `depth` metres. */
-export function engrave(g: THREE.BufferGeometry, rest: THREE.BufferGeometry, ref: FaceRef, face: number[], pr: Print, depth: number) {
-  const s = seat(rest, ref), P = g.getAttribute('position').array as Float32Array, N = g.getAttribute('normal').array as Float32Array, n = P.length / 3, U = new Float32Array(n * 3), cut = new Float32Array(n), mark = new Uint8Array(n);
-  const wide = depth > 0.001 ? 3 : 1.4, du = wide / PRINT.w, dv = wide / PRINT.h, soft = (u: number, v: number) => (pr.at(u, v) * 2 + pr.at(u + du, v) + pr.at(u - du, v) + pr.at(u, v + dv) + pr.at(u, v - dv)) / 6; // one pixel of noise must not become a hole
-  for (let k = 0; k < s.v.length; k++) { const i = s.v[k], j = s.t[k] * 3; let x = 0, y = 0; for (let c = 0; c < 3; c++) { x += face[tri[j + c] * 3] * s.b[k * 3 + c]; y += face[tri[j + c] * 3 + 1] * s.b[k * 3 + c]; } const u = (x + PRINT.x) / (2 * PRINT.x), v = (PRINT.y - y) / (2 * PRINT.y); U[i * 3] = u; U[i * 3 + 1] = v; U[i * 3 + 2] = s.w[k]; cut[i] = -depth * s.w[k] * Math.min(1, Math.max(0, (0.92 - soft(u, v)) / 0.5)); mark[i] = 1; }
-  if (depth) { const I = g.getIndex()!.array, face3: number[] = []; for (let i = 0; i < I.length; i += 3) if (mark[I[i]] || mark[I[i + 1]] || mark[I[i + 2]]) face3.push(I[i], I[i + 1], I[i + 2]);
-    const flat = () => { const o = new Map<number, number[]>(); for (let i = 0; i < face3.length; i += 3) { const [a, b, c] = [face3[i] * 3, face3[i + 1] * 3, face3[i + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { const e = o.get(q); if (e) { e[0] += x; e[1] += y; e[2] += z; } else o.set(q, [x, y, z]); } } for (const e of o.values()) { const l = Math.hypot(e[0], e[1], e[2]) || 1; e[0] /= l; e[1] /= l; e[2] /= l; } return o; }, before = flat();
-    for (let i = 0; i < n; i++) if (cut[i]) for (let k = 0; k < 3; k++) P[i * 3 + k] += N[i * 3 + k] * cut[i];
-    const after = flat(); for (const [q, a] of after) { const b = before.get(q)!, x = N[q] + a[0] - b[0], y = N[q + 1] + a[1] - b[1], z = N[q + 2] + a[2] - b[2], l = Math.hypot(x, y, z) || 1; N[q] = x / l; N[q + 1] = y / l; N[q + 2] = z / l; }
-  }
+/** Lays the print on a head already bent to the photo: place in the print and strength for each vertex. */
+export function lay(g: THREE.BufferGeometry, rest: THREE.BufferGeometry, ref: FaceRef, face: number[]) {
+  const s = seat(rest, ref), n = g.getAttribute('position').count, U = new Float32Array(n * 3);
+  for (let k = 0; k < s.v.length; k++) { const i = s.v[k], j = s.t[k] * 3; let x = 0, y = 0; for (let c = 0; c < 3; c++) { x += face[tri[j + c] * 3] * s.b[k * 3 + c]; y += face[tri[j + c] * 3 + 1] * s.b[k * 3 + c]; } U[i * 3] = (x + PRINT.x) / (2 * PRINT.x); U[i * 3 + 1] = (PRINT.y - y) / (2 * PRINT.y); U[i * 3 + 2] = s.w[k]; }
   g.setAttribute('aU', new THREE.BufferAttribute(U, 3)); return g;
 }

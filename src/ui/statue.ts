@@ -5,20 +5,31 @@ export async function textMask(s: string, H: number) {
   const b = base(H), w = 1280, h = Math.round(w * (b.h * 0.62) / (b.w * 0.86)), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; await document.fonts.load("700 100px 'Barlow Condensed'");
   x.textAlign = 'center'; x.font = "700 100px 'Barlow Condensed'"; x.letterSpacing = '3px'; const m = x.measureText(s), up = m.actualBoundingBoxAscent, dn = m.actualBoundingBoxDescent, k = Math.min((w * 0.95) / m.width, (h * 0.94) / (up + dn)); x.font = `700 ${100 * k}px 'Barlow Condensed'`; x.letterSpacing = `${3 * k}px`; x.fillText(s, w / 2, h / 2 + ((up - dn) * k) / 2); /* accents and tails included */ return textSdf(x.getImageData(0, 0, w, h).data, w, h);
 }
-/** Brows, eyes and lips of a photo are cut a little deeper on a print than on screen, never more than 2 mm on the real head. */
-export const engraving = (s: number) => Math.min(2, Math.max(0.7, 0.16 / s)) / 1000;
-/** The head is carved finely enough to show the flat triangles of the model: long edges above `y` get a middle point on the curve given by the normals. */
-export function round(g: { positions: Float32Array; index: Uint32Array }, N: { getX(i: number): number; getY(i: number): number; getZ(i: number): number }, y: number, long = 0.0024) {
-  let P = Array.from(g.positions), M: number[] = [], I = Array.from(g.index); for (let i = 0; i < P.length / 3; i++) M.push(N.getX(i), N.getY(i), N.getZ(i));
-  for (let pass = 0; pass < 2; pass++) {
-    const n = P.length / 3, mid = new Map<number, number>(), out: number[] = [], cut = (a: number, b: number) => {
-      if (P[a * 3 + 1] < y || P[b * 3 + 1] < y) return -1; const k = a < b ? a * n + b : b * n + a, old = mid.get(k); if (old !== undefined) return old; const e = [0, 1, 2].map(c => P[b * 3 + c] - P[a * 3 + c]); if (Math.hypot(...e) < long) { mid.set(k, -1); return -1; }
+/** The relief of a photo is stronger on a small print than on the real head, never more than 2.2 times. */
+export const engraving = (s: number) => Math.min(2.2, Math.max(1, 0.17 / s));
+/** place of each vertex in the print of a photo, and its strength */
+type Marks = { getX(i: number): number; getY(i: number): number; getZ(i: number): number };
+/** The eyes are balls behind the eyelids, with a slit of 1 mm that no printer can make: near the lids they grow until they touch them. */
+function seal(P: Float32Array | number[], I: ArrayLike<number>, N: Marks, y: number) {
+  const n = P.length / 3, par = new Int32Array(n), at = new Map<number, number>(); for (let i = 0; i < n; i++) { par[i] = i; if (P[i * 3 + 1] < y) continue; const k = (Math.round(P[i * 3] * 1e5) + 5e4) * 1e10 + Math.round(P[i * 3 + 1] * 1e5) * 1e5 * 0.4 + Math.round(P[i * 3 + 2] * 1e5) + 5e4, o = at.get(k); if (o === undefined) at.set(k, i); else par[i] = o; }
+  const find = (a: number) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }; for (let t = 0; t < I.length; t += 3) if (P[I[t] * 3 + 1] > y && P[I[t + 1] * 3 + 1] > y && P[I[t + 2] * 3 + 1] > y) { par[find(I[t])] = find(I[t + 1]); par[find(I[t])] = find(I[t + 2]); }
+  const size = new Int32Array(n), ball: number[] = [], skin: number[] = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < n; i++) if (P[i * 3 + 1] > y) size[find(i)]++; for (let i = 0; i < n; i++) if (P[i * 3 + 1] > y && size[find(i)] > 100 && size[find(i)] < 1500) { ball.push(i); for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], P[i * 3 + c]); hi[c] = Math.max(hi[c], P[i * 3 + c]); } }
+  for (let i = 0; i < n; i++) if (size[find(i)] >= 1500 && [0, 1, 2].every(c => P[i * 3 + c] > lo[c] - 0.004 && P[i * 3 + c] < hi[c] + 0.004)) skin.push(i);
+  const grow = ball.map(i => { let m = 1; for (const j of skin) m = Math.min(m, (P[i * 3] - P[j * 3]) ** 2 + (P[i * 3 + 1] - P[j * 3 + 1]) ** 2 + (P[i * 3 + 2] - P[j * 3 + 2]) ** 2); m = Math.sqrt(m); const f = Math.min(1, Math.max(0, (0.0036 - m) / 0.0016)); return (m + 0.0006) * f * f * (3 - 2 * f); }); ball.forEach((i, k) => { P[i * 3] += N.getX(i) * grow[k]; P[i * 3 + 1] += N.getY(i) * grow[k]; P[i * 3 + 2] += N.getZ(i) * grow[k]; });
+}
+/** The head is carved finely enough to show the flat triangles of the model: long edges above `y` get a middle point on the curve given by the normals. With `U`, the face is split further and its relief raised by `lift` (metres). */
+export function round(g: { positions: Float32Array; index: Uint32Array }, N: Marks, y: number, U?: Marks, lift?: (u: number, v: number) => number, long = 0.0024) {
+  let P = Array.from(g.positions), M: number[] = [], K: number[] = [], I = Array.from(g.index); for (let i = 0; i < P.length / 3; i++) { M.push(N.getX(i), N.getY(i), N.getZ(i)); if (U) K.push(U.getX(i), U.getY(i), U.getZ(i)); } seal(P, I, N, y);
+  for (let pass = 0; pass < (U ? 4 : 2); pass++) {
+    const n = P.length / 3, near = pass > 1, most = near ? 0.0012 : long, mid = new Map<number, number>(), out: number[] = [], cut = (a: number, b: number) => {
+      if (P[a * 3 + 1] < y || P[b * 3 + 1] < y || near && !(K[a * 3 + 2] > 0 && K[b * 3 + 2] > 0)) return -1; const k = a < b ? a * n + b : b * n + a, old = mid.get(k); if (old !== undefined) return old; const e = [0, 1, 2].map(c => P[b * 3 + c] - P[a * 3 + c]); if (Math.hypot(...e) < most) { mid.set(k, -1); return -1; }
       const da = e[0] * M[a * 3] + e[1] * M[a * 3 + 1] + e[2] * M[a * 3 + 2], db = e[0] * M[b * 3] + e[1] * M[b * 3 + 1] + e[2] * M[b * 3 + 2], v = P.length / 3, m = [0, 1, 2].map(c => M[a * 3 + c] + M[b * 3 + c]), l = Math.hypot(...m) || 1, soft = M[a * 3] * M[b * 3] + M[a * 3 + 1] * M[b * 3 + 1] + M[a * 3 + 2] * M[b * 3 + 2] > 0.7 ? 1 : 0;
-      for (let c = 0; c < 3; c++) { P.push((P[a * 3 + c] + P[b * 3 + c]) / 2 + soft * (db * M[b * 3 + c] - da * M[a * 3 + c]) / 8); M.push(m[c] / l); } mid.set(k, v); return v; };
+      for (let c = 0; c < 3; c++) { P.push((P[a * 3 + c] + P[b * 3 + c]) / 2 + soft * (db * M[b * 3 + c] - da * M[a * 3 + c]) / 8); M.push(m[c] / l); if (U) K.push(K[a * 3 + 2] > 0 && K[b * 3 + 2] > 0 ? (K[a * 3 + c] + K[b * 3 + c]) / 2 : 0); } mid.set(k, v); return v; };
     for (let t = 0; t < I.length; t += 3) { let [a, b, c] = [I[t], I[t + 1], I[t + 2]], [x, z, w] = [cut(a, b), cut(b, c), cut(c, a)]; const k = +(x >= 0) + +(z >= 0) + +(w >= 0);
       if (k === 3) { out.push(a, x, w, x, b, z, w, z, c, x, z, w); continue; } if (!k) { out.push(a, b, c); continue; }
       while (k === 1 ? x < 0 : w >= 0) [a, b, c, x, z, w] = [b, c, a, z, w, x]; if (k === 1) out.push(a, x, c, x, b, c); else out.push(x, b, z, a, x, z, a, z, c); } I = out;
   }
+  if (U && lift) for (let i = 0; i < K.length; i += 3) if (K[i + 2] > 0) { const h = lift(K[i], K[i + 1]) * K[i + 2], m = [M[i] * 0.4, M[i + 1] * 0.4, M[i + 2] * 0.4 + 0.6], l = Math.hypot(...m) || 1; for (let c = 0; c < 3; c++) P[i + c] += m[c] / l * h; } // mostly forwards: the edges of the eyelids point everywhere
   return { positions: Float32Array.from(P), index: Uint32Array.from(I) };
 }
 let worker: Worker | null = null, seq = 0;
@@ -48,7 +59,7 @@ export function join(g: { positions: Float32Array; index: Uint32Array }, pieces:
 }
 export const tall = (p: Float32Array) => { let y = 0; for (let i = 1; i < p.length; i += 3) if (p[i] > y) y = p[i]; return y; };
 export async function cast(o: { sex: Sex; head: Head; values: Record<string, number>; height: number; label: string; small: boolean }, tick: (f: number) => void): Promise<Solid> {
-  const s = (o.height * 0.92) / ((await loadBody(o.sex)).height * 1000), { data: d, pieces } = await dressed(o.sex, o.head, true, engraving(s)), y = d.height - 0.255, g = join(round(sculpted(d, o.values, Math.max(0, (2 / s - 16) / 2000)), d.geometry.getAttribute('normal'), y), sturdy(pieces, s, d.geometry)), text = o.label ? await textMask(o.label, o.height) : null; worker?.terminate(); worker = new Worker(new URL('../statue/worker.ts', import.meta.url), { type: 'module' }); const id = ++seq, W = worker;
+  const s = (o.height * 0.92) / ((await loadBody(o.sex)).height * 1000), { data: d, pieces } = await dressed(o.sex, o.head, true), k = engraving(s) / 1000, y = d.height - 0.255, g = join(round(sculpted(d, o.values, Math.max(0, (2 / s - 16) / 2000)), d.geometry.getAttribute('normal'), y, d.skin && d.geometry.getAttribute('aU'), d.skin && ((u, v) => d.skin!.cut(u, v) * k)), sturdy(pieces, s, d.geometry)), text = o.label ? await textMask(o.label, o.height) : null; worker?.terminate(); worker = new Worker(new URL('../statue/worker.ts', import.meta.url), { type: 'module' }); const id = ++seq, W = worker;
   return new Promise((ok, no) => { W.onmessage = e => { if (e.data.id !== id) return; if (e.data.f !== undefined) tick(e.data.f); else { W.terminate(); if (e.data.error) no(new Error(e.data.error)); else ok(e.data.r); } }; W.onerror = e => { W.terminate(); no(new Error(e.message)); }; W.postMessage({ id, ...g, bodyHeight: pieces.length ? tall(g.positions) : d.height, height: o.height, cells: Math.round((o.small ? 360 : 440) * (o.height > 200 ? 1.25 : 1)), text, fine: { y, z: 0 } }); });
 }
 export function mesh(s: Solid, H: number, m: THREE.Material) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(s.positions, 3)); g.setIndex(new THREE.BufferAttribute(s.index, 1)); g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.scale.setScalar(1.9 / H); return o; }
